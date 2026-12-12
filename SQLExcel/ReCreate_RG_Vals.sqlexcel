@@ -1,0 +1,12 @@
+-- @XLS: {DWH_Excel_Vals}TS_RG_Vals.xlsx
+-- @RECREATE_XLS
+
+CREATE BOOK VALS (
+    IPNT NUMBER,
+    IKEY NUMBER,
+    IVAL NUMBER,
+    NM TEXT,
+    TP NUMBER,
+    SVL TEXT,
+    VL TEXT
+);
