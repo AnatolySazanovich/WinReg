@@ -1,6 +1,7 @@
 Attribute VB_Name = "RegFToSQL_ALL111"
 ' @GITHUB_EXPORT
-
+' ÍÀÄÑÒÐÎÉÊÀ: WinRegJob
+' ÌÎÄÓËÜ: RegFToSQL_ALL111
 Option Explicit
 
 Public Sub RegFToSQL_ALL111()
@@ -13,6 +14,7 @@ Public Sub RegFToSQL_ALL111()
 
     JobLog.Setup Log_Debug_and_File, "E:\ASPy\WinReg_ver3\RegFToSQL_ALL111.log"
 
+    ' ‗גםמ חאהאול ןאנאלוענû ג םאהסענמיךו WinRegPgm
     WinRegIni.ModuleWinRegIni.DwhConnMode = "IPC"
     WinRegIni.ModuleWinRegIni.DwhBatchSize = 10000
     WinRegIni.ModuleWinRegIni.DwhLOBBufferSize = 200000
@@ -49,4 +51,5 @@ Err_Job:
     End If
     Reset
 End Sub
+
 

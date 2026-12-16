@@ -1,6 +1,8 @@
 Attribute VB_Name = "ModuleWinLockAPI"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinLockAPI
+' МОДУЛЬ: ModuleWinLockAPI
+' НАЗНАЧЕНИЕ: Низкоуровневые объявления Windows Restart Manager API (rstrtmgr.dll)
 Option Explicit
 
 Public Type RM_FILETIME
@@ -72,9 +74,9 @@ Public Type SYSTEM_HANDLE_INFORMATION
 End Type
 
 Public Type UNICODE_STRING
-    Length        As Integer
-    MaximumLength As Integer
-    Buffer        As LongPtr
+    Length        As Integer    ' Длина строки в байтах (2 байта)
+    MaximumLength As Integer    ' Максимальный буфер строки (2 байта)
+    Buffer        As LongPtr    ' 64-битный указатель на текст (8 байт)
 End Type
 
 Public Declare PtrSafe Function NtQuerySystemInformation Lib "ntdll.dll" ( _
@@ -131,6 +133,7 @@ Public Declare PtrSafe Function DuplicateHandle Lib "kernel32.dll" ( _
     ByVal dwDesiredAccess As Long, _
     ByVal bInheritHandle As Long, _
     ByVal dwOptions As Long) As Long
-
+' НАДСТРОЙКА: WinLockAPI -> ModuleWinLockAPI' Системный класс для получения ТЕКСТОВОГО ПУТИ объекта ядра
 Public Const ObjectNameInformation As Long = 1
+
 

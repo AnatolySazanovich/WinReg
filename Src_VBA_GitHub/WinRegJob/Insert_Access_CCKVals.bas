@@ -1,6 +1,7 @@
 Attribute VB_Name = "Insert_Access_CCKVals"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: Insert_Access_CCKVals
 Option Explicit
 
 Public Sub Insert_Access_CCKVals()

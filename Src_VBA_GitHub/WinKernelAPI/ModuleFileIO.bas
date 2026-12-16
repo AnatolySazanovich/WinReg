@@ -21,11 +21,14 @@ End Function
 Public Sub WriteCsvLine(ByVal textLine As String)
     textBuffer = textBuffer & textLine & "|" & vbCrLf
 End Sub
-
+' НАДСТРОЙКА: WinKernelAPI
+' МОДУЛЬ: modFileIO -> Найти процедуру FlushCsvStream
 Public Sub FlushCsvStream()
     On Error Resume Next
     If currentPath = "" Or textBuffer = "" Then Exit Sub
 
+    ' СНАЙПЕРСКАЯ ОЧИСТКА: Полностью вырезаем любые бинарные нули ядра Windows,
+    ' чтобы они не притворялись знаком конца файла (EOF) для СУБД Oracle!
     textBuffer = Replace(textBuffer, vbNullChar, "")
 
     Dim objStream As Object

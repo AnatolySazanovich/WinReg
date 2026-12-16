@@ -1,6 +1,7 @@
 Attribute VB_Name = "RegToSQL_Excel_PERFLIB122"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: RegToSQL_Excel_PERFLIB122
 Option Explicit
 
 Public Sub RegToSQL_Excel_PERFLIB122()
@@ -30,4 +31,5 @@ Err_Job:
     If Not JobLog Is Nothing Then JobLog.CloseLog: Set JobLog = Nothing
     Reset
 End Sub
+
 

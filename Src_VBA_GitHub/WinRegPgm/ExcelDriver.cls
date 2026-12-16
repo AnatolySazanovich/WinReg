@@ -1,6 +1,6 @@
 VERSION 1.0 CLASS
 BEGIN
-  MultiUse = -1
+  MultiUse = -1  'True
 END
 Attribute VB_Name = "ExcelDriver"
 Attribute VB_GlobalNameSpace = False
@@ -9,6 +9,13 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = True
 ' @GITHUB_EXPORT
 Option Explicit
+
+' ============================================================================
+' КЛАСС: ExcelDriver (Instancing = 2 - PublicNotCreatable)
+' НАЗНАЧЕНИЕ: Высокоскоростной пакетный драйвер хранения в книгах Excel (.xlsx)
+'             Стандарт: 1 таблица = 1 книга (.xlsx), буферный сброс массивами
+'             по 10 000 строк, авто-разбиение на листы Part_1..Part_N по 1 млн строк.
+' ============================================================================
 
 Private Const MAX_ROWS_PER_SHEET As Long = 1000000
 Private Const MAX_CELL_CHARS As Long = 32000
@@ -67,7 +74,7 @@ Public Sub Connect(ByVal connectionString As String, _
     pathKeys = NormalizeDir(ModuleWinRegIni.DWH_Excel_Keys) & "TS_RG_Keys.xlsx"
     pathVals = NormalizeDir(ModuleWinRegIni.DWH_Excel_Vals) & "TS_RG_Vals.xlsx"
 
-    logger.WriteLog "[WRG-XLS-001] " & LMsg("Initializing Excel storage (.xlsx) for IPNT=", "Инициализация раздельного хранилища Excel (.xlsx) для IPNT=") & m_ipnt & _
+    logger.WriteLog "[WRG-XLS-001] Инициализация раздельного хранилища Excel (.xlsx) для IPNT=" & m_ipnt & _
         " | PNTS=" & pathPnts & " | KEYS=" & pathKeys & " | VALS=" & pathVals
 
     EnsureParentFolder pathPnts
@@ -81,6 +88,7 @@ Public Sub Connect(ByVal connectionString As String, _
     Set wbKeys = OpenOrCreateWorkbook(pathKeys, "KEYS")
     Set wbVals = OpenOrCreateWorkbook(pathVals, "VALS")
 
+    ' Защита от дурака: проверка уникальности IPNT на листе PNTS
     Dim wsP As Worksheet
     Set wsP = wbPnts.Worksheets(1)
     Dim lastR As Long
@@ -94,14 +102,12 @@ Public Sub Connect(ByVal connectionString As String, _
                 Dim prevRc As String: prevRc = CStr(wsP.Cells(r, 10).value)
                 Disconnect
                 Err.Raise vbObjectError + 701, "ExcelDriver.Connect", _
-                    "[WRG-XLS-002] " & LMsg( _
-                    "Snapshot IPNT=" & m_ipnt & " already exists in TS_RG_Pnts.xlsx (TSTART=" & prevDt & ", RCLOAD=" & prevRc & ").", _
-                    "Точка IPNT=" & m_ipnt & " уже существует в TS_RG_Pnts.xlsx (TSTART=" & prevDt & ", RCLOAD=" & prevRc & ").")
-
+                    "[WRG-XLS-002] Точка IPNT=" & m_ipnt & " уже существует в TS_RG_Pnts.xlsx (TSTART=" & prevDt & ", RCLOAD=" & prevRc & ")."
             End If
         End If
     Next r
 
+    ' Регистрация новой точки в TS_RG_Pnts.xlsx (RCLOAD = 4)
     pntsRowIdx = lastR + 1
     wsP.Cells(pntsRowIdx, 1).value = m_ipnt
     wsP.Cells(pntsRowIdx, 2).value = SanitizeExcelCell(startSubkey)
@@ -114,6 +120,7 @@ Public Sub Connect(ByVal connectionString As String, _
     wsP.Cells(pntsRowIdx, 9).value = 0
     wsP.Cells(pntsRowIdx, 10).value = 4
 
+    ' Выделяем RAM-буферы под пакеты
     ReDim keyBuf(1 To CommitBatchSize, 1 To 35)
     ReDim valBuf(1 To CommitBatchSize, 1 To 7)
 End Sub
@@ -196,6 +203,7 @@ Private Sub FlushBatch(ByVal rcLoadCode As Long)
     totalBufCount = 0
     If rcLoadCode = 4 Then m_batchCounter = m_batchCounter + 1
 
+    ' Обновляем статус в TS_RG_Pnts.xlsx
     Dim wsP As Worksheet: Set wsP = wbPnts.Worksheets(1)
     wsP.Cells(pntsRowIdx, 4).value = Now
     wsP.Cells(pntsRowIdx, 7).value = m_keyCounter
@@ -204,25 +212,21 @@ Private Sub FlushBatch(ByVal rcLoadCode As Long)
     wsP.Cells(pntsRowIdx, 10).value = rcLoadCode
 
     If rcLoadCode = 4 Then
-        logger.WriteLog "[WRG-XLS-003] " & LMsg( _
-            "Flushed batch #" & m_batchCounter & ": " & (m_keyCounter + m_valCounter) & " rows (keys: " & m_keyCounter & ", values: " & m_valCounter & ")", _
-            "Пакет #" & m_batchCounter & " сброшен в буфер книг: " & (m_keyCounter + m_valCounter) & " строк (папок: " & m_keyCounter & ", значений: " & m_valCounter & ")")
+        logger.WriteLog "[WRG-XLS-003] Пакет #" & m_batchCounter & " сброшен в буфер книг: " & (m_keyCounter + m_valCounter) & _
+            " строк (папок: " & m_keyCounter & ", значений: " & m_valCounter & ")"
     End If
-
 End Sub
 
 Public Sub CommitFinal()
     FlushBatch rcLoadCode:=0
 
-    logger.WriteLog "[WRG-XLS-004] " & LMsg("Saving Excel workbooks to disk...", "Сохранение книг Excel на диск...")
-
+    logger.WriteLog "[WRG-XLS-004] Сохранение книг Excel на диск..."
     wbPnts.Save
     wbKeys.Save
     wbVals.Save
-    logger.WriteLog "[WRG-XLS-005] " & LMsg( _
-        "Excel load complete! Keys: " & m_keyCounter & ", Values: " & m_valCounter & ", RCLOAD=0", _
-        "Загрузка в Excel завершена! Папок: " & m_keyCounter & ", значений: " & m_valCounter & ", RCLOAD=0")
 
+    logger.WriteLog "[WRG-XLS-005] Загрузка в Excel завершена! Папок: " & m_keyCounter & _
+        ", значений: " & m_valCounter & ", RCLOAD=0"
     Disconnect
 End Sub
 
@@ -236,6 +240,7 @@ Public Sub Disconnect()
     On Error GoTo 0
 End Sub
 
+' Запись накопленного 2D-массива на активный лист с авто-переходом на Part_2, Part_3... при достижении 1 млн строк
 Private Sub WriteBufferToWorkbook(ByRef wb As Workbook, ByVal tableType As String, _
         ByRef bufArr() As Variant, ByVal rowCount As Long, ByVal colCount As Long)
     Dim ws As Worksheet
@@ -272,10 +277,8 @@ Private Function OpenOrCreateWorkbook(ByVal filePath As String, ByVal tableType 
             ws.Columns("A:J").ColumnWidth = 20
         End If
         wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
-        logger.WriteLog "[WRG-XLS-006] " & LMsg( _
-            "Created new workbook " & tableType & ": " & filePath, _
-            "Создана новая книга " & tableType & ": " & filePath)
 
+        logger.WriteLog "[WRG-XLS-006] Создана новая книга " & tableType & ": " & filePath
     End If
 
     Set fso = Nothing
@@ -301,6 +304,7 @@ Private Sub WriteSheetHeader(ByRef ws As Worksheet, ByVal tableType As String)
     ws.Rows(1).Font.Bold = True
 End Sub
 
+' Защита ячеек Excel: экранируем ведущие "=", "+", "-", "@", "\0" и ограничиваем длину 32 000 символов
 Private Function SanitizeExcelCell(ByVal rawStr As String) As String
     If Len(rawStr) = 0 Then Exit Function
     Dim s As String: s = rawStr
@@ -332,4 +336,5 @@ Private Sub EnsureParentFolder(ByVal filePath As String)
     End If
     Set fso = Nothing
 End Sub
+
 

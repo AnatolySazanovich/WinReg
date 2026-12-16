@@ -1,6 +1,7 @@
 Attribute VB_Name = "ReCreate_RG_CCKVals"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: ReCreate_RG_CCKVals
 Option Explicit
 
 Public Sub ReCreate_RG_CCKVals()

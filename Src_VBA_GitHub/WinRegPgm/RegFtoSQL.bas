@@ -256,13 +256,13 @@ Public Sub ParseRegFileToSQL(ByVal filePath As String, ByVal ipnt As Long, ByVal
 
                         If charCode = 0 Then
                             If Not isMultiSz Then
-
+                                ' Для обычной строки hex(2) первый же 0000 означает конец
                                 Exit For
                             Else
-
+                                ' Для мультистроки hex(7) проверяем, не идет ли следом второй 0000 (конец массива)
                                 If i + 7 <= lenHex Then
                                     If Mid$(hexStr, i + 4, 4) = "0000" Then Exit For
-
+                                    ' Если дальше есть символы — ставим разделитель строк
                                     res = res & multiDelim
                                 Else
                                     Exit For
@@ -282,7 +282,7 @@ Public Sub ParseRegFileToSQL(ByVal filePath As String, ByVal ipnt As Long, ByVal
                         HexDwordToDec = "0"
                         Exit Function
                     End If
-
+                    ' Безопасный перевод через Val("&H" & ... & "#") в Double с приведением к знаковому Long
                     Dim dVal As Double
                     dVal = val("&H" & Right$("00000000" & cleanHex, 8) & "#")
                     If dVal >= 2147483648# Then
@@ -290,4 +290,5 @@ Public Sub ParseRegFileToSQL(ByVal filePath As String, ByVal ipnt As Long, ByVal
                     End If
                     HexDwordToDec = CStr(CLng(dVal))
                 End Function
+
 

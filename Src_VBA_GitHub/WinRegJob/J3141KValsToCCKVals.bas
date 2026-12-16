@@ -1,8 +1,9 @@
 Attribute VB_Name = "J3141KValsToCCKVals"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob  МОДУЛЬ: J3141KValsToCCKVals
 Option Explicit
 
+' Этап 4: Трёхмерное сравнение Точки 1 и Точки 2 в KVALS с сохранением результата в CCKVALS
 Public Sub J3141KValsToCCKVals()
     On Error Resume Next: Reset: On Error GoTo 0
     Dim JobLog As MsgLogger

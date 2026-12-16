@@ -1,6 +1,7 @@
 Attribute VB_Name = "ReCreate_ALL_Excel"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: ReCreate_ALL_Excel
 Option Explicit
 
 Public Sub ReCreate_ALL_Excel()

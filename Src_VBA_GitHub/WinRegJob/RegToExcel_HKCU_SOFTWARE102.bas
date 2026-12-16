@@ -1,6 +1,7 @@
 Attribute VB_Name = "RegToExcel_HKCU_SOFTWARE102"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: RegToExcel_HKCU_SOFTWARE102
 Option Explicit
 
 Public Sub RegToExcel_HKCU_SOFTWARE102()
@@ -44,4 +45,5 @@ Err_Job:
     End If
     Reset
 End Sub
+
 

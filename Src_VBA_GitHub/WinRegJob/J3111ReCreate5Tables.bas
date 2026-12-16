@@ -1,8 +1,9 @@
 Attribute VB_Name = "J3111ReCreate5Tables"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob  МОДУЛЬ: J3111ReCreate5Tables
 Option Explicit
 
+' Этап 1: Пересоздание 5 пустых книг .xlsx (PNTS, KEYS, VALS, KVALS, CCKVALS)
 Public Sub J3111ReCreate5Tables()
     On Error Resume Next: Reset: On Error GoTo 0
     Dim JobLog As MsgLogger

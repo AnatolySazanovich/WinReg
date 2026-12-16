@@ -1,6 +1,8 @@
 Attribute VB_Name = "DocExtractor"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegPgm
+' МОДУЛЬ: DocExtractor
+' НАЗНАЧЕНИЕ: Генерация файла "Лицо системы" (SYSTEM_FACE.md) — экстракт процедур, комментариев и диагностических сообщений
 Option Explicit
 
 Public Sub GenerateSystemFaceDoc(ByVal srcRootDir As String, ByVal outMdPath As String)
@@ -119,4 +121,5 @@ Private Function GetProcShortName(ByVal headerLn As String) As String
         GetProcShortName = headerLn
     End If
 End Function
+
 

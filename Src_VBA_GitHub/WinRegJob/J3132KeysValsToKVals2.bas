@@ -1,8 +1,9 @@
 Attribute VB_Name = "J3132KeysValsToKVals2"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob  МОДУЛЬ: J3132KeysValsToKVals2
 Option Explicit
 
+' Этап 3: Сборка витрины KVALS для Точки 2 (потоковый Merge Join)
 Public Sub J3132KeysValsToKVals2()
     On Error Resume Next: Reset: On Error GoTo 0
     Dim JobLog As MsgLogger

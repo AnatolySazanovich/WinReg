@@ -1,6 +1,7 @@
 Attribute VB_Name = "Insert_Excel_CCKVals"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: Insert_Excel_CCKVals
 Option Explicit
 
 Public Sub Insert_Excel_CCKVals()

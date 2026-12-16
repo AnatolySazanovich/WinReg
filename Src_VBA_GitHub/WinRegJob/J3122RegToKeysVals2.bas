@@ -1,8 +1,9 @@
 Attribute VB_Name = "J3122RegToKeysVals2"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob  МОДУЛЬ: J3122RegToKeysVals2
 Option Explicit
 
+' Этап 2: Полный снимок текущего реестра Windows в точку 2 (IPNT = 2)
 Public Sub J3122RegToKeysVals2()
     On Error Resume Next: Reset: On Error GoTo 0
     Dim JobLog As MsgLogger
@@ -26,4 +27,5 @@ Err_Job:
     If Not JobLog Is Nothing Then JobLog.CloseLog: Set JobLog = Nothing
     Reset
 End Sub
+
 

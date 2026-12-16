@@ -1,8 +1,9 @@
 Attribute VB_Name = "J3112ReCreateKVals"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob  МОДУЛЬ: J3112ReCreateKVals
 Option Explicit
 
+' Этап 1 (автономно): Пересоздание пустой витрины TS_RG_KVals.xlsx без удаления KEYS и VALS
 Public Sub J3112ReCreateKVals()
     On Error Resume Next: Reset: On Error GoTo 0
     Dim JobLog As MsgLogger

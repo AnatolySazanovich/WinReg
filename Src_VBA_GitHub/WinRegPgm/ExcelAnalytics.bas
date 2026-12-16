@@ -1,6 +1,8 @@
 Attribute VB_Name = "ExcelAnalytics"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegPgm
+' МОДУЛЬ: ExcelAnalytics
+' НАЗНАЧЕНИЕ: Построение витрин KVals и CCKVals в книгах Excel (.xlsx) по единому стандарту DWH
 Option Explicit
 
 Private Const MAX_ROWS_PER_SHEET As Long = 1000000
@@ -26,9 +28,8 @@ Public Sub ReCreate_ALL_Excel(Optional ByRef activeLogger As MsgLogger = Nothing
                 On Error GoTo 0
                 Set fso = Nothing
                 Err.Raise vbObjectError + 710, "ReCreate_ALL_Excel", _
-                    "[WRG-IO-002] " & LMsg("File is locked: ", "Файл заблокирован: ") & files(i) & _
-                    " (" & errStr & ") | " & WinLockPgm.ModuleWinLockPgm.GetFileLockInfo(files(i))
-
+                    "[WRG-IO-002] Файл заблокирован: " & files(i) & " (" & errStr & ") | " & _
+                    WinLockPgm.ModuleWinLockPgm.GetFileLockInfo(files(i))
             End If
             On Error GoTo 0
             LogMsg activeLogger, "[EXCEL INIT] Удален старый файл: " & files(i)
@@ -47,9 +48,8 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     Dim pathKeys As String: pathKeys = NormDir(ModuleWinRegIni.DWH_Excel_Keys) & "TS_RG_Keys.xlsx"
     Dim pathVals As String: pathVals = NormDir(ModuleWinRegIni.DWH_Excel_Vals) & "TS_RG_Vals.xlsx"
     Dim pathKVals As String: pathKVals = NormDir(ModuleWinRegIni.DWH_Excel_KVals) & "TS_RG_KVals.xlsx"
-    LogMsg activeLogger, "[EXCEL KVALS] " & LMsg( _
-        "Starting streaming ADODB Merge Join KVals for IPNT = ", _
-        "Старт потокового ADODB Merge Join KVals для IPNT = ") & targetIPNT
+
+    LogMsg activeLogger, "[EXCEL KVALS] Старт потокового ADODB Merge Join KVals для IPNT = " & targetIPNT
 
     Dim fso As Object: Set fso = CreateObject("Scripting.FileSystemObject")
     If Not fso.FileExists(pathKeys) Or Not fso.FileExists(pathVals) Or Not fso.FileExists(pathKVals) Then
@@ -58,6 +58,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     End If
     Set fso = Nothing
 
+    ' Открываем потоковые OLEDB-подключения к KEYS и VALS без загрузки в память Excel!
     Dim cnK As ADODB.Connection: Set cnK = OpenExcelAdoConn(pathKeys)
     Dim cnV As ADODB.Connection: Set cnV = OpenExcelAdoConn(pathVals)
 
@@ -68,6 +69,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     Application.DisplayAlerts = False
     Dim wbOut As Workbook: Set wbOut = Workbooks.Open(pathKVals, ReadOnly:=False)
 
+    ' Состояние потокового курсора по листам KEYS
     Dim kSheetIdx As Long: kSheetIdx = 1
     Dim rsK As ADODB.Recordset
     OpenNextExcelSheetRS cnK, sheetsK, kSheetIdx, targetIPNT, rsK
@@ -78,6 +80,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     Dim totalWritten As Long: totalWritten = 0
     Dim c As Long
 
+    ' Проходим по всем листам VALS потоковым ForwardOnly-курсором
     Dim vSheetIdx As Long
     For vSheetIdx = 1 To sheetsV.Count
         Dim rsV As ADODB.Recordset: Set rsV = New ADODB.Recordset
@@ -88,6 +91,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
         Do While Not rsV.EOF
             Dim targetIKey As Long: targetIKey = CLng(rsV.Fields(1).value)
 
+            ' Двигаем потоковый курсор KEYS вперед до совпадения IKEY
             Do While Not rsK Is Nothing
                 If rsK.EOF Then
                     rsK.Close: Set rsK = Nothing
@@ -106,17 +110,17 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
                         bufIdx = bufIdx + 1
                         outBuf(bufIdx, 1) = targetIPNT
                         outBuf(bufIdx, 2) = targetIKey
-                        outBuf(bufIdx, 3) = rsV.Fields(2).value
-                        outBuf(bufIdx, 4) = rsK.Fields(2).value
-                        outBuf(bufIdx, 5) = rsK.Fields(3).value
-                        outBuf(bufIdx, 6) = rsK.Fields(4).value
+                        outBuf(bufIdx, 3) = rsV.Fields(2).value ' IVAL
+                        outBuf(bufIdx, 4) = rsK.Fields(2).value ' LVL
+                        outBuf(bufIdx, 5) = rsK.Fields(3).value ' NSK
+                        outBuf(bufIdx, 6) = rsK.Fields(4).value ' NVL
                         For c = 5 To 34
-                            outBuf(bufIdx, c + 2) = rsK.Fields(c).value
+                            outBuf(bufIdx, c + 2) = rsK.Fields(c).value ' N01..K15
                         Next c
-                        outBuf(bufIdx, 37) = rsV.Fields(3).value
-                        outBuf(bufIdx, 38) = rsV.Fields(4).value
-                        outBuf(bufIdx, 39) = rsV.Fields(5).value
-                        outBuf(bufIdx, 40) = rsV.Fields(6).value
+                        outBuf(bufIdx, 37) = rsV.Fields(3).value ' NM
+                        outBuf(bufIdx, 38) = rsV.Fields(4).value ' TP
+                        outBuf(bufIdx, 39) = rsV.Fields(5).value ' SVL
+                        outBuf(bufIdx, 40) = rsV.Fields(6).value ' VL
 
                         totalWritten = totalWritten + 1
                         If bufIdx = 10000 Then
@@ -139,6 +143,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     cnK.Close: Set cnK = Nothing
     cnV.Close: Set cnV = Nothing
 
+    ' Оптимизация ширины колонок и автоскрытие полностью пустых столбцов (где заполнена только шапка)
     Dim wsOut As Worksheet: Set wsOut = wbOut.Worksheets(1)
     wsOut.Columns.AutoFit
 
@@ -163,10 +168,7 @@ Public Sub BuildExcel_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     Application.ScreenUpdating = True
 
     Dim elSec As Double: elSec = ModuleWinRegPgm.CalcElapsedSeconds(tStart)
-    LogMsg activeLogger, "[" & LMsg("EXCEL KVALS OK", "EXCEL KVALS УСПЕХ") & "] " & LMsg( _
-        "Streaming ADODB Merge Join for IPNT=" & targetIPNT & ": " & totalWritten & " rows in ", _
-        "Потоковый ADODB Merge Join для IPNT=" & targetIPNT & ": " & totalWritten & " строк за ") & _
-        ModuleWinRegPgm.FormatElapsedTime(elSec)
+    LogMsg activeLogger, "[EXCEL KVALS УСПЕХ] Потоковый ADODB Merge Join для IPNT=" & targetIPNT & ": " & totalWritten & " строк за " & ModuleWinRegPgm.FormatElapsedTime(elSec)
 End Sub
 
 Private Function OpenExcelAdoConn(ByVal xlsxPath As String) As ADODB.Connection
@@ -260,6 +262,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
         lastR = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
         If lastR = 1 And IsEmpty(ws.Cells(1, 1).value) Then lastR = 0
 
+        ' При достижении лимита maxSheetRows сбрасываем книгу на диск и добавляем новый лист
         If lastR + rowCnt > maxSheetRows Then
             wb.Save
             DoEvents
@@ -316,18 +319,13 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
         Dim pathKVals As String: pathKVals = NormDir(ModuleWinRegIni.DWH_Excel_KVals) & "TS_RG_KVals.xlsx"
         Dim pathCCKVals As String: pathCCKVals = NormDir(ModuleWinRegIni.DWH_Excel_CCKVals) & "TS_RG_CCKVals.xlsx"
 
-        LogMsg activeLogger, "[EXCEL CCKVALS] " & LMsg( _
-            "Starting 3D snapshot comparison IPNT1=" & ipnt1 & " vs IPNT2=" & ipnt2, _
-            "Старт сравнения срезов IPNT1=" & ipnt1 & " vs IPNT2=" & ipnt2)
+        LogMsg activeLogger, "[EXCEL CCKVALS] Старт сравнения срезов IPNT1=" & ipnt1 & " vs IPNT2=" & ipnt2
 
         Dim fso As Object: Set fso = CreateObject("Scripting.FileSystemObject")
         If Not fso.FileExists(pathKVals) Or Not fso.FileExists(pathCCKVals) Then
             Set fso = Nothing
             Err.Raise vbObjectError + 715, "BuildExcel_CCKVals", _
-                "[WRG-XLS-010] " & LMsg( _
-                "Workbooks TS_RG_KVals.xlsx or TS_RG_CCKVals.xlsx not found. Create them via SQLExcel.", _
-                "Не найдены книги TS_RG_KVals.xlsx или TS_RG_CCKVals.xlsx. Создайте их через SQLExcel.")
-
+                "[WRG-XLS-010] Не найдены книги TS_RG_KVals.xlsx или TS_RG_CCKVals.xlsx. Создайте их через SQLExcel."
         End If
         Set fso = Nothing
 
@@ -338,6 +336,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
         Dim dictA As Object: Set dictA = CreateObject("Scripting.Dictionary")
         Dim dictB As Object: Set dictB = CreateObject("Scripting.Dictionary")
 
+        ' Читаем оба среза из KVALS в словари (ключ = UCase(K01..K15 | NM | TP))
         Dim ws As Worksheet, arr As Variant, r As Long, maxR As Long, c As Long, ip As Long, sig As String
         For Each ws In wbKV.Worksheets
             maxR = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
@@ -366,6 +365,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
             Dim bIdx As Long: bIdx = 0
             Dim cnt1 As Long, cnt2 As Long, cnt3 As Long, k As Variant
 
+            ' Проход 1: IPNT1 (CCK=3 общие и CCK=2 только в IPNT1)
             For Each k In dictA.Keys
                 Dim rA As Variant: rA = dictA(k)
                 bIdx = bIdx + 1
@@ -380,6 +380,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
                 If bIdx = 10000 Then AppendArrayToBook wbOut, outBuf, bIdx, 46, "CCKVALS": bIdx = 0
             Next k
 
+            ' Проход 2: только в IPNT2 (CCK=1)
             For Each k In dictB.Keys
                 If Not dictA.Exists(k) Then
                     Dim rBOnly As Variant: rBOnly = dictB(k)
@@ -392,6 +393,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
 
             If bIdx > 0 Then AppendArrayToBook wbOut, outBuf, bIdx, 46, "CCKVALS"
 
+            ' Оптимизация ширины колонок перед сохранением отчета CCKVALS
             Dim wsOut As Worksheet: Set wsOut = wbOut.Worksheets(1)
             wsOut.Columns.AutoFit
             Dim colObj As Range
@@ -399,7 +401,7 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
                 If colObj.ColumnWidth > 35 Then colObj.ColumnWidth = 35
                 If colObj.ColumnWidth < 8 Then colObj.ColumnWidth = 8
             Next colObj
-
+            ' Автоматически включаем автофильтр на шапке таблицы
             If Not wsOut.AutoFilterMode Then wsOut.Rows(1).AutoFilter
 
             wbOut.Save
@@ -408,11 +410,8 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
             Application.ScreenUpdating = True
 
             Dim elSec As Double: elSec = ModuleWinRegPgm.CalcElapsedSeconds(tStart)
-            LogMsg activeLogger, "[" & LMsg("EXCEL CCKVALS OK", "EXCEL CCKVALS УСПЕХ") & "] " & LMsg( _
-                "Comparison complete in " & ModuleWinRegPgm.FormatElapsedTime(elSec) & " | Total: " & (cnt1 + cnt2 + cnt3), _
-                "Сравнение завершено за " & ModuleWinRegPgm.FormatElapsedTime(elSec) & " | Всего: " & (cnt1 + cnt2 + cnt3)) & _
-                " (CCK3=" & cnt3 & ", CCK2=" & cnt2 & ", CCK1=" & cnt1 & ")"
-
+            LogMsg activeLogger, "[EXCEL CCKVALS УСПЕХ] Сравнение завершено за " & ModuleWinRegPgm.FormatElapsedTime(elSec) & _
+                " | Всего: " & (cnt1 + cnt2 + cnt3) & " (CCK3=" & cnt3 & ", CCK2=" & cnt2 & ", CCK1=" & cnt1 & ")"
         End Sub
 
         Private Function BuildRowSignature(ByRef arr As Variant, ByVal r As Long) As String
@@ -423,24 +422,14 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
             sb = sb & UCase$(CStr(arr(r, 37))) & ChrW$(1) & CStr(arr(r, 38))
             BuildRowSignature = sb
         End Function
+
         Private Sub FillExcelCckRowBoth(ByRef buf() As Variant, ByVal idx As Long, ByRef rA As Variant, ByRef rB As Variant)
-
-            Dim ccv As Long
-            If CLng(rA(38)) = CLng(rB(38)) And CStr(rA(39)) = CStr(rB(39)) And CStr(rA(40)) = CStr(rB(40)) Then
-                ccv = 0
-            Else
-                ccv = 1
-            End If
-
-            Dim ccn As Long
-            ccn = IIf(CLng(rA(3)) = CLng(rB(3)), 0, 1)
+            Dim ccv As Long: ccv = IIf(CStr(rA(39)) = CStr(rB(39)) And CStr(rA(40)) = CStr(rB(40)), 1, 2)
+            Dim ccn As Long: ccn = IIf(CLng(rA(3)) = CLng(rB(3)), 1, 2)
             Dim i As Long
-            If ccn = 0 Then
+            If ccn = 1 Then
                 For i = 1 To 15
-                    If CStr(rA(5 + i * 2)) <> CStr(rB(5 + i * 2)) Then
-                        ccn = 1
-                        Exit For
-                    End If
+                    If CStr(rA(5 + i * 2)) <> CStr(rB(5 + i * 2)) Then ccn = 2: Exit For
                 Next i
             End If
 
@@ -448,37 +437,36 @@ Private Function ReadRangeTo2D(ByVal ws As Object, ByVal r1 As Long, ByVal r2 As
             buf(idx, 4) = rA(1): buf(idx, 5) = rB(1): buf(idx, 6) = rA(4): buf(idx, 7) = rA(38)
             buf(idx, 8) = rA(37): buf(idx, 9) = rA(39): buf(idx, 10) = rB(39)
             For i = 1 To 15
-                buf(idx, 10 + i) = rA(6 + i * 2)
-                buf(idx, 25 + i) = rA(5 + i * 2)
+                buf(idx, 10 + i) = rA(6 + i * 2) ' K01..K15
+                buf(idx, 25 + i) = rA(5 + i * 2) ' N01..N15
             Next i
             buf(idx, 41) = rA(2): buf(idx, 42) = rA(3): buf(idx, 43) = rB(2): buf(idx, 44) = rB(3)
             buf(idx, 45) = rA(40): buf(idx, 46) = rB(40)
         End Sub
-
         Private Sub FillExcelCckRowSingle(ByRef buf() As Variant, ByVal idx As Long, ByRef rRow As Variant, ByVal isLeft As Boolean)
             buf(idx, 1) = IIf(isLeft, 2, 1)
-            buf(idx, 2) = Empty
-            buf(idx, 3) = Empty
-
-            buf(idx, 4) = IIf(isLeft, rRow(1), Empty)
-            buf(idx, 5) = IIf(isLeft, Empty, rRow(1))
-            buf(idx, 6) = rRow(4)
-            buf(idx, 7) = rRow(38)
-            buf(idx, 8) = rRow(37)
-            buf(idx, 9) = IIf(isLeft, rRow(39), Empty)
-            buf(idx, 10) = IIf(isLeft, Empty, rRow(39))
+            buf(idx, 2) = 0
+            buf(idx, 3) = 0
+            buf(idx, 4) = IIf(isLeft, rRow(1), Empty) ' IPNT1
+            buf(idx, 5) = IIf(isLeft, Empty, rRow(1)) ' IPNT2
+            buf(idx, 6) = rRow(4)                     ' LVL
+            buf(idx, 7) = rRow(38)                    ' TP
+            buf(idx, 8) = rRow(37)                    ' NM
+            buf(idx, 9) = IIf(isLeft, rRow(39), Empty)  ' SVL (Точка 1)
+            buf(idx, 10) = IIf(isLeft, Empty, rRow(39)) ' SVL2 (Точка 2)
 
             Dim i As Long
             For i = 1 To 15
-                buf(idx, 10 + i) = rRow(6 + i * 2)
-                buf(idx, 25 + i) = rRow(5 + i * 2)
+                buf(idx, 10 + i) = rRow(6 + i * 2)      ' K01..K15
+                buf(idx, 25 + i) = rRow(5 + i * 2)      ' N01..N15
             Next i
 
-            buf(idx, 41) = IIf(isLeft, rRow(2), Empty)
-            buf(idx, 42) = IIf(isLeft, rRow(3), Empty)
-            buf(idx, 43) = IIf(isLeft, Empty, rRow(2))
-            buf(idx, 44) = IIf(isLeft, Empty, rRow(3))
-            buf(idx, 45) = IIf(isLeft, rRow(40), Empty)
-            buf(idx, 46) = IIf(isLeft, Empty, rRow(40))
+            buf(idx, 41) = IIf(isLeft, rRow(2), Empty)  ' IKEY (Точка 1)
+            buf(idx, 42) = IIf(isLeft, rRow(3), Empty)  ' IVAL (Точка 1)
+            buf(idx, 43) = IIf(isLeft, Empty, rRow(2))  ' IKEY2 (Точка 2)
+            buf(idx, 44) = IIf(isLeft, Empty, rRow(3))  ' IVAL2 (Точка 2)
+            buf(idx, 45) = IIf(isLeft, rRow(40), Empty) ' VL (Точка 1)
+            buf(idx, 46) = IIf(isLeft, Empty, rRow(40)) ' VL2 (Точка 2)
         End Sub
+
 

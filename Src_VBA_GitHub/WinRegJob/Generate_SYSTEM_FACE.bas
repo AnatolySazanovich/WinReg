@@ -1,6 +1,8 @@
 Attribute VB_Name = "Generate_SYSTEM_FACE"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegJob
+' МОДУЛЬ: Generate_SYSTEM_FACE
+' НАЗНАЧЕНИЕ: Генерация единого документа "Лицо системы" (SYSTEM_FACE.md) из исходников VBA
 Option Explicit
 
 Public Sub Generate_SYSTEM_FACE()
@@ -9,6 +11,7 @@ Public Sub Generate_SYSTEM_FACE()
     Dim srcDir As String
     Dim outMdFile As String
 
+    ' Укажите путь к каталогу с экспортированными .bas / .cls файлами проекта
     srcDir = "E:\ASPy\WinReg_ver3\GitHub\Src"
     outMdFile = "E:\ASPy\WinReg_ver3\GitHub\SYSTEM_FACE.md"
 

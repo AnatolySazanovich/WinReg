@@ -1,8 +1,13 @@
 Attribute VB_Name = "AccDBAnalytics"
 ' @GITHUB_EXPORT
-
+' НАДСТРОЙКА: WinRegPgm
+' МОДУЛЬ: AccDBAnalytics
+' НАЗНАЧЕНИЕ: Построение витрин KVals и трехмерной матрицы сравнения CCKVals в режиме AccDB
 Option Explicit
 
+' ============================================================================
+' 1. ПОСТРОЕНИЕ ПЛОСКОЙ ВИТРИНЫ KVals ДЛЯ ТОЧКИ IPNT (аналог insert_rg_kvals.sqlplus)
+' ============================================================================
 Public Sub BuildAccDB_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogger As MsgLogger = Nothing)
     Dim tStart As Double: tStart = Timer
     ModuleWinRegIni.InitAccDBDefaultPaths
@@ -14,6 +19,7 @@ Public Sub BuildAccDB_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
 
     LogMsg activeLogger, "[ACCDB KVALS] Старт сборки витрины KVals для IPNT = " & targetIPNT
 
+    ' 1. Проверка наличия файла витрины TS_RG_KVals.accdb (создается отдельно через SQLAccess)
     Dim fso As Object: Set fso = CreateObject("Scripting.FileSystemObject")
     If Not fso.FileExists(pathKVals) Then
         Set fso = Nothing
@@ -22,6 +28,7 @@ Public Sub BuildAccDB_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     End If
     Set fso = Nothing
 
+    ' 2. Временно привязываем таблицы KEYS и VALS в TS_RG_KVals.accdb через ADOX
     EnsureLinkedAccDBTable pathKVals, pathKeys, "KEYS", "LINK_KEYS"
     EnsureLinkedAccDBTable pathKVals, pathVals, "VALS", "LINK_VALS"
 
@@ -31,6 +38,7 @@ Public Sub BuildAccDB_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
     cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathKVals & ";"
     cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathCCKVals & ";"
 
+    ' 3. Защита от дурака: проверка отсутствия среза targetIPNT в витрине KVals
     Dim rsChk As Object
     Set rsChk = cn.Execute("SELECT COUNT(*) FROM KVals WHERE IPNT = " & targetIPNT)
     If CLng(rsChk.Fields(0).value) > 0 Then
@@ -71,6 +79,13 @@ Public Sub BuildAccDB_KVals(ByVal targetIPNT As Long, Optional ByRef activeLogge
 
 End Sub
 
+' ============================================================================
+' 2. ПОСТРОЕНИЕ ТРЕХМЕРНОЙ МАТРИЦЫ СРАВНЕНИЯ CCKVals (аналог insert_rg_cckvals.sqlplus)
+' ============================================================================
+'
+' ============================================================================
+' 2. ПОТОКОВЫЙ MERGE JOIN ДЛЯ СРАВНЕНИЯ СРЕЗОВ CCKVals (без LINK и TEMP таблиц)
+' ============================================================================
 Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional ByRef activeLogger As MsgLogger = Nothing)
     Dim tStart As Double: tStart = Timer
     ModuleWinRegIni.InitAccDBDefaultPaths
@@ -80,8 +95,10 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
 
     LogMsg activeLogger, "[ACCDB CCKVALS] Старт потокового Merge Join: IPNT1=" & ipnt1 & " vs IPNT2=" & ipnt2
 
+    ' 1. Пересоздаем пустой контейнер TS_RG_CCKVals.accdb через SQLAccess (без колонки IPNT)
     Call WinRegPgm.ModuleSQLAccess.SQLAccess("ReCreate_RG_CCKVals.sqlaccess", activeLogger)
 
+    ' 2. Открываем 3 прямых соединения: два на чтение из KVals и одно на потоковую запись в CCKVals
     Dim cnA As Object, cnB As Object, cnOut As Object
     Set cnA = CreateObject("ADODB.Connection")
     Set cnB = CreateObject("ADODB.Connection")
@@ -91,6 +108,7 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
     cnB.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathKVals & ";"
     cnOut.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathCCKVals & ";"
 
+    ' 3. Формируем единый запрос с детерминированной сортировкой (строгий верхний регистр)
     Dim selFields As String, orderExpr As String, i As Long, sIdx As String
     selFields = "IPNT, IKEY, IVAL, LVL, TP, NM, SVL, VL"
     orderExpr = "UCase(K01)"
@@ -109,6 +127,7 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
     Set rsA = CreateObject("ADODB.Recordset")
     Set rsB = CreateObject("ADODB.Recordset")
 
+    ' adUseServer=2, adOpenForwardOnly=0, adLockReadOnly=1
     rsA.CursorLocation = 2
     rsB.CursorLocation = 2
     rsA.Open "SELECT " & selFields & " FROM KVals WHERE IPNT = " & ipnt1 & " ORDER BY " & orderExpr, cnA, 0, 1
@@ -116,6 +135,7 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
 
     LogMsg activeLogger, "[ACCDB CCKVALS] Входные курсоры открыты. Запуск потокового слияния..."
 
+    ' 4. Открываем выходной курсор прямой записи (adUseServer=2, adOpenDynamic=2, adLockOptimistic=3, adCmdTableDirect=512)
     cnOut.BeginTrans
     Dim rsOut As Object
     Set rsOut = CreateObject("ADODB.Recordset")
@@ -125,11 +145,12 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
     Dim cntTotal As Long, cntCck1 As Long, cntCck2 As Long, cntCck3 As Long
     Dim cmpRes As Long
 
+    ' 5. Основной цикл слияния O(N + M)
     Do While (Not rsA.EOF) Or (Not rsB.EOF)
         If rsA.EOF Then
-            cmpRes = 1
+            cmpRes = 1   ' Остались только записи в B -> CCK = 1
         ElseIf rsB.EOF Then
-            cmpRes = -1
+            cmpRes = -1  ' Остались только записи в A -> CCK = 2
         Else
             cmpRes = CompareKValsRows(rsA, rsB)
         End If
@@ -137,18 +158,18 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
         rsOut.AddNew
 
         If cmpRes = 0 Then
-
+            ' CCK = 3: Запись присутствует в обоих срезах
             WriteMergedRowBoth rsOut, rsA, rsB
             cntCck3 = cntCck3 + 1
             rsA.MoveNext
             rsB.MoveNext
         ElseIf cmpRes < 0 Then
-
+            ' CCK = 2: Запись только в левом срезе IPNT1
             WriteMergedRowLeftOnly rsOut, rsA
             cntCck2 = cntCck2 + 1
             rsA.MoveNext
         Else
-
+            ' CCK = 1: Запись только в правом срезе IPNT2
             WriteMergedRowRightOnly rsOut, rsB
             cntCck1 = cntCck1 + 1
             rsB.MoveNext
@@ -180,9 +201,10 @@ Public Sub BuildAccDB_CCKVals(ByVal ipnt1 As Long, ByVal ipnt2 As Long, Optional
         " | Всего: " & cntTotal & " (Общих CCK=3: " & cntCck3 & ", Только IPNT1 CCK=2: " & cntCck2 & ", Только IPNT2 CCK=1: " & cntCck1 & ")"
 End Sub
 
+' Сравнение ключей двух текущих строк (K01..K15, NM, TP) в точном соответствии с ORDER BY ACE
 Private Function CompareKValsRows(ByRef rsA As Object, ByRef rsB As Object) As Long
     Dim i As Long, sA As String, sb As String, cmp As Long
-
+    ' Поля K01..K15 находятся на позициях 8, 10, 12, ..., 36 (шаг 2)
     For i = 1 To 15
         sA = UCase$(NzStr(rsA.Fields(6 + i * 2).value))
         sb = UCase$(NzStr(rsB.Fields(6 + i * 2).value))
@@ -193,6 +215,7 @@ Private Function CompareKValsRows(ByRef rsA As Object, ByRef rsB As Object) As L
         End If
     Next i
 
+    ' Поле NM (индекс 5)
     sA = UCase$(NzStr(rsA.Fields(5).value))
     sb = UCase$(NzStr(rsB.Fields(5).value))
     cmp = StrComp(sA, sb, vbTextCompare)
@@ -201,6 +224,7 @@ Private Function CompareKValsRows(ByRef rsA As Object, ByRef rsB As Object) As L
         Exit Function
     End If
 
+    ' Поле TP (индекс 4)
     Dim tpA As Long: tpA = NzLng(rsA.Fields(4).value, -1)
     Dim tpB As Long: tpB = NzLng(rsB.Fields(4).value, -1)
 
@@ -329,6 +353,9 @@ Private Function NzStr(ByVal v As Variant) As String
     End If
 End Function
 
+' ============================================================================
+' ВСПОМОГАТЕЛЬНЫЕ ПРОЦЕДУРЫ СОЗДАНИЯ ФАЙЛОВ И ТАБЛИЦ
+' ============================================================================
 Private Sub EnsureKValsDB(ByVal dbFilePath As String)
     EnsureDirExists dbFilePath
     If Dir(dbFilePath) <> "" Then Exit Sub
@@ -437,4 +464,5 @@ Private Function NzLng(ByVal v As Variant, Optional ByVal defaultVal As Long = 0
         NzLng = CLng(v)
     End If
 End Function
+
 

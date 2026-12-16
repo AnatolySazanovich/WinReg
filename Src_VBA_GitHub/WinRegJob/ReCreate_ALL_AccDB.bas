@@ -1,6 +1,7 @@
 Attribute VB_Name = "ReCreate_ALL_AccDB"
 ' @GITHUB_EXPORT
-
+' мюдярпнийю: WinRegJob
+' лндскэ: ReCreate_ALL_AccDB
 Option Explicit
 
 Public Sub ReCreate_ALL_AccDB()

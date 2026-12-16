@@ -1,6 +1,6 @@
 VERSION 1.0 CLASS
 BEGIN
-  MultiUse = -1
+  MultiUse = -1  'True
 END
 Attribute VB_Name = "PerfProfiler"
 Attribute VB_GlobalNameSpace = False
@@ -22,6 +22,7 @@ Private m_Slots() As TMetricSlot
 Private m_MaxSlots As Long
 Private m_Freq As Currency
 
+' Инициализация таблицы метрик заданного размера
 Public Sub Setup(ByVal maxMetrics As Long)
     m_MaxSlots = maxMetrics
     ReDim m_Slots(1 To m_MaxSlots)
@@ -37,16 +38,19 @@ Public Sub Setup(ByVal maxMetrics As Long)
     Next i
 End Sub
 
+' Регистрация понятного названия метрики
 Public Sub RegisterMetric(ByVal metricId As Long, ByVal metricLabel As String)
     If metricId >= 1 And metricId <= m_MaxSlots Then
         m_Slots(metricId).Label = metricLabel
     End If
 End Sub
 
+' Быстрый съем отметки таймера QPC
 Public Function NowTicks() As Currency
     ModuleWinKernelAPI.QueryPerformanceCounter NowTicks
 End Function
 
+' Фиксация интервала выполнения
 Public Sub AddTicks(ByVal metricId As Long, ByVal tStart As Currency, ByVal tEnd As Currency)
     If metricId < 1 Or metricId > m_MaxSlots Then Exit Sub
     Dim dt As Currency
@@ -61,6 +65,7 @@ Public Sub AddTicks(ByVal metricId As Long, ByVal tStart As Currency, ByVal tEnd
     End With
 End Sub
 
+' Универсальный вывод итоговой таблицы в любой логгер (через CallByName, без жесткой привязки типов!)
 Public Sub WriteReport(ByRef targetLogger As Object, Optional ByVal title As String = "ПРОФИЛЬ ПРОИЗВОДИТЕЛЬНОСТИ (QPC)")
     If m_Freq <= 0 Or targetLogger Is Nothing Then Exit Sub
 
@@ -91,4 +96,5 @@ Public Sub WriteReport(ByRef targetLogger As Object, Optional ByVal title As Str
     Next i
     targetLogger.WriteLog "=============================================================", False
 End Sub
+
 

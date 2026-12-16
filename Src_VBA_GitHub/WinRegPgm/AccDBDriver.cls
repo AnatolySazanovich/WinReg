@@ -1,6 +1,6 @@
 VERSION 1.0 CLASS
 BEGIN
-  MultiUse = -1
+  MultiUse = -1  'True
 END
 Attribute VB_Name = "AccDBDriver"
 Attribute VB_GlobalNameSpace = False
@@ -9,6 +9,12 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = True
 ' @GITHUB_EXPORT
 Option Explicit
+
+' ============================================================================
+' КЛАСС: AccDBDriver (Instancing = 2 - PublicNotCreatable)
+' НАЗНАЧЕНИЕ: Высокоскоростной пакетный драйвер для Ms Access (.accdb)
+'             через ADODB.Recordset + UpdateBatch (аналог ArrayBind в Oracle)
+' ============================================================================
 
 Private cnPnts As Object
 Private cnKeys As Object
@@ -47,6 +53,7 @@ Public Sub Connect(ByVal connectionString As String, _
     Dim pathKeys As String: pathKeys = NormalizeDir(ModuleWinRegIni.DWH_AccDB_Keys) & "TS_RG_Keys.accdb"
     Dim pathVals As String: pathVals = NormalizeDir(ModuleWinRegIni.DWH_AccDB_Vals) & "TS_RG_Vals.accdb"
 
+    ' 1. Проверка наличия файлов хранилища (создаются отдельно через SQLAccess)
     Dim fso As Object: Set fso = CreateObject("Scripting.FileSystemObject")
     If Not fso.FileExists(pathPnts) Or Not fso.FileExists(pathKeys) Or Not fso.FileExists(pathVals) Then
         Set fso = Nothing
@@ -65,6 +72,7 @@ Public Sub Connect(ByVal connectionString As String, _
     cnKeys.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathKeys & ";"
     cnVals.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & pathVals & ";"
 
+    ' 2. Защита от дурака: проверка уникальности IPNT в таблице PNTS (эталон SQLDriver)
     Dim rsCheck As Object
     Set rsCheck = cnPnts.Execute("SELECT RCLOAD, TSTART FROM PNTS WHERE IPNT = " & m_ipnt)
     If Not rsCheck.EOF Then
@@ -78,6 +86,7 @@ Public Sub Connect(ByVal connectionString As String, _
     End If
     rsCheck.Close: Set rsCheck = Nothing
 
+    ' 3. Регистрация новой точки в TS_RG_Pnts.accdb (RCLOAD = 4)
     Dim cmdInit As Object
     Set cmdInit = CreateObject("ADODB.Command")
     Set cmdInit.ActiveConnection = cnPnts
@@ -92,6 +101,7 @@ Public Sub Connect(ByVal connectionString As String, _
     cmdInit.Execute
     Set cmdInit = Nothing
 
+    ' 4. Открытие серверных курсоров прямой вставки в транзакции
     OpenBatchRecordsets
 End Sub
 
@@ -100,12 +110,12 @@ Private Sub OpenBatchRecordsets()
     cnVals.BeginTrans
 
     Set rsKeys = CreateObject("ADODB.Recordset")
-    rsKeys.CursorLocation = 2
-    rsKeys.Open "KEYS", cnKeys, 2, 3, 512
+    rsKeys.CursorLocation = 2 ' adUseServer
+    rsKeys.Open "KEYS", cnKeys, 2, 3, 512 ' adOpenDynamic, adLockOptimistic, adCmdTableDirect
 
     Set rsVals = CreateObject("ADODB.Recordset")
-    rsVals.CursorLocation = 2
-    rsVals.Open "VALS", cnVals, 2, 3, 512
+    rsVals.CursorLocation = 2 ' adUseServer
+    rsVals.Open "VALS", cnVals, 2, 3, 512 ' adOpenDynamic, adLockOptimistic, adCmdTableDirect
 End Sub
 
 Public Sub InsertKey(ByVal iKey As Long, ByVal lvl As Long, _
@@ -252,7 +262,7 @@ Private Sub EnsureAccDBFile(ByVal dbFilePath As String, ByVal tableType As Strin
                 sIdx = Right$("0" & CStr(i), 2)
                 sqlKeys = sqlKeys & ", N" & sIdx & " LONG, K" & sIdx & " TEXT(255)"
             Next i
-
+            ' Таблица создается БЕЗ PRIMARY KEY на время заливки для максимальной скорости и компактности!
             cn.Execute sqlKeys & ");"
         Case "VALS"
             cn.Execute "CREATE TABLE VALS (IPNT LONG, IKEY LONG, IVAL LONG, NM MEMO, TP LONG, SVL MEMO, VL MEMO);"
@@ -285,7 +295,7 @@ Private Function SanitizeAceMemo(ByVal rawStr As String, ByVal maxLen As Long) A
         Exit Function
     End If
     Dim s As String
-
+    ' Удаляем символы ChrW(0), которые обрезают C-строки и вызывают сбой OLEDB в UpdateBatch
     If InStr(1, rawStr, vbNullChar, vbBinaryCompare) > 0 Then
         s = Replace$(rawStr, vbNullChar, " ")
     Else
@@ -296,4 +306,5 @@ Private Function SanitizeAceMemo(ByVal rawStr As String, ByVal maxLen As Long) A
     End If
     SanitizeAceMemo = s
 End Function
+
 
