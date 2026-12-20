@@ -1,21 +1,18 @@
 Attribute VB_Name = "ModuleWinRegIni"
 ' @GITHUB_EXPORT
-' НАДСТРОЙКА: WinRegIni / WinRegPgm
-' МОДУЛЬ: ModuleWinRegIni
+
 Option Explicit
 
-' Глобальный шаг уведомления для тяжелых конвейеров (3 миллиона строк)
 Public Const OFF_LOG_STEP As Long = 500000
 
-' 1. ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И МАТРИЦА СТРОК (СЕКЦИЯ DECLARATIONS)
+Public DWH_LANG As String
 Public DwhConnMode As String
 Public DwhBatchSize As Long
 Public DwhLOBBufferSize As Long
 
-Public DWH_DBMS_TYPE As String      ' "ORACLE" (по умолчанию) или "EXCEL"
-Public DWH_EXCEL_FILE As String     ' Полный путь к итоговому .xlsx файлу
+Public DWH_DBMS_TYPE As String
+Public DWH_EXCEL_FILE As String
 
-' Пути к каталогам файлов .accdb (можно переопределить в JOB перед запуском)
 Public DWH_AccDB_Pnts    As String
 Public DWH_AccDB_Keys    As String
 Public DWH_AccDB_Vals    As String
@@ -31,25 +28,28 @@ Public DWH_Excel_KVals As String
 Public DWH_Excel_CCKVals As String
 
 Public DWH_SQLExcel_ScriptsDir As String
-' Размер окна чтения из листов Excel при Merge Join (защита от Out of Memory)
+
 Public DWH_Excel_ReadChunkRows As Long
-' Максимальное число строк на одном листе Excel до автоматического разбиения на следующий лист
+
 Public DWH_Excel_MaxRowsPerSheet As Long
 
+Public DWH_Excel_DWH As String
+Public DWH_Excel_CC As String
+
+Public DWH_AccDB_DWH As String
+Public DWH_AccDB_CC As String
+
+Public DWH_BLOB_Dir As String
+
+Public DefaultDD As Object
+
 Public Const DWH_CONN_NET As String = "Provider=OraOLEDB.Oracle;Data Source=192.168.100.93/DB;User Id=RG;Password=anfvfaf1;"
-' Public Const DWH_CONN_LOCALHOST As String = "Provider=OraOLEDB.Oracle;Data Source=localhost/XE;User Id=RG;Password=anfvfaf1;"
-' =========================================================================
-' ИСПРАВЛЕНО: Честный ультраскоростной IPC-путь напрямую в плаггабл-базу XEPDB1
-' Работает через общую оперативную память (Bequeath), полностью минуя сеть!
-' =========================================================================
+
 Public Const DWH_CONN_IPC As String = "Provider=OraOLEDB.Oracle;Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=IPC)(KEY=EXTPROC1521))(CONNECT_DATA=(SERVICE_NAME=XEPDB1)));User Id=RG;Password=anfvfaf1;"
 
-' Public Const DWH_CONN_IPC As String = "Provider=OraOLEDB.Oracle;Data Source=XE;User Id=RG;Password=anfvfaf1;"
-' ИСПРАВЛЕНО: Точный маршрут к плаггабл-базе XEPDB1 через локальную память (localhost)
 Public Const DWH_CONN_LOCALHOST As String = "Provider=OraOLEDB.Oracle;Data Source=localhost/XEPDB1;User Id=RG;Password=anfvfaf1;"
 Public Const MaxLvl As Long = 15
 
-' 2. ПЕРЕНЕСЕНО СЮДА: Перечисления среды (Должны быть до первой функции!)
 Public Enum LogMode
     Log_None = 0
     Log_DebugPrint = 1
@@ -60,38 +60,24 @@ Public Enum LogMode
     Log_All = 7
 End Enum
 
-' 3. ПЕРЕНЕСЕНО СЮДА: Базовые конфигурационные параметры среды
 Public Const delimiter As String = ","
 Public Const sep As String = ","
-Public Const repository As String = "C:\WinReg_ver3" ' (Оставьте нужную вам строку)
-' Параметры контроля шага логирования и сброса памяти
+Public Const repository As String = "C:\WinReg_ver3"
+
 Public Const NCommit As Long = 5000
-' Предохранители рекурсивных глубин и широт алгоритма
+
 Public Const MaxCurrentLevel As Long = 15
 Public Const MaxSubKeysPerNode As Long = 100
 Public Const StartCheckLevel As Long = 8
-' НАДСТРОЙКА: WinRegIni
-' МОДУЛЬ: ModuleWinRegIni (Глобальный конфигурационный центр)
 
-' УЛЬТИМАТИВНЫЕ НАСТРОЙКИ СВЯЗИ С ORACLE ДЛЯ ВЕРСИИ 3
-' Указываем ваш живой Wi-Fi IP главного ПК-сервера!
-' Public Const DWH_CONN_STRING As String = "Provider=OraOledbIC.Oracle;Data Source=192.168.100.93/DB;User Id=RG;Password=anfvfaf1;"
-' Public Const DWH_CONN_STRING As String = "Provider=OraOLEDB.Oracle;Data Source=192.168.100.93/DB;User Id=RG;Password=anfvfaf1;"
-' Public Const DWH_CONN_STRING As String = "Provider=OraOLEDB.Oracle;Data Source=localhost/DB;User Id=RG;Password=anfvfaf1;"
-' Public Const DWH_LOG_FILE_PATH As String = "G:\Data_warehouse_Registry_Global\winreg_run.log"
 Public Const DWH_LOG_FILE_PATH As String = "C:\WinReg_ver3\winreg_run.log"
 Public Const DEFAULT_BATCH_SIZE As Long = 10000
 
-' Системные переменные окружения Windows
 Public Const OS_ENV_USERNAME As String = "USERNAME"
 Public Const OS_ENV_COMPUTER As String = "COMPUTERNAME"
 Public Const DWH_ACCDB_PREFIX As String = "DWH_Registry_AccDB_"
 Public Const DWH_EXCEL_PREFIX As String = "DWH_Registry_Excel_"
 
-' =========================================================================
-' 4. ИСПОЛНЯЕМАЯ ЗОНА (ВСЕГДА В САМОМ НИЗУ МОДУЛЯ)
-' Динамическое свойство-функция, отдающая нужную строку подключения
-' =========================================================================
 Public Property Get DWH_CONN_STRING() As String
     Select Case UCase$(Trim$(DwhConnMode))
         Case "LOCALHOST", "2": DWH_CONN_STRING = DWH_CONN_LOCALHOST
@@ -100,8 +86,6 @@ Public Property Get DWH_CONN_STRING() As String
     End Select
 End Property
 
-' ЧИСТЫЕ ДАННЫЕ: Доступ к массиву черного списка как к обычному свойству-переменной
-' НАДСТРОЙКА: WinRegIni' МОДЕРНИЗИРОВАННЫЙ ОКОНЧАТЕЛЬНЫЙ ЧЕРНЫЙ СПИСОК
 Public Property Get Blacklist() As Variant
     Blacklist = Array( _
         "currentcontrolset", _
@@ -113,7 +97,6 @@ Public Property Get Blacklist() As Variant
         )
 End Property
 
-' Функция динамического определения версии операционной системы
 Public Function GetOSVersion() As String
     GetOSVersion = "Windows 11 (Build " & Environ("PROCESSOR_LEVEL") & ")"
 End Function
@@ -135,6 +118,9 @@ Public Function GetLogsDir() As String
 End Function
 
 Public Sub InitAccDBDefaultPaths()
+    DWH_LANG = UCase$(Trim$(DWH_LANG))
+    If DWH_LANG <> "RU" And DWH_LANG <> "EN" Then DWH_LANG = "EN"
+
     Dim sysRoot As String: sysRoot = GetSystemRootDir()
     Dim drvRoot As String: drvRoot = Left$(sysRoot, 3)
 
@@ -144,9 +130,16 @@ Public Sub InitAccDBDefaultPaths()
     If Len(Trim$(DWH_AccDB_Vals)) = 0 Then DWH_AccDB_Vals = drvRoot & DWH_ACCDB_PREFIX & "Vals"
     If Len(Trim$(DWH_AccDB_KVals)) = 0 Then DWH_AccDB_KVals = drvRoot & DWH_ACCDB_PREFIX & "KVals"
     If Len(Trim$(DWH_AccDB_CCKVals)) = 0 Then DWH_AccDB_CCKVals = drvRoot & DWH_ACCDB_PREFIX & "CCKVals"
+    If Len(Trim$(DWH_AccDB_DWH)) = 0 Then DWH_AccDB_DWH = drvRoot & DWH_ACCDB_PREFIX & "DWH"
+    If Len(Trim$(DWH_AccDB_CC)) = 0 Then DWH_AccDB_CC = drvRoot & DWH_ACCDB_PREFIX & "CC"
+    If Len(Trim$(DWH_BLOB_Dir)) = 0 Then DWH_BLOB_Dir = drvRoot & "DWH_Registry_BLOBs"
+
 End Sub
 
 Public Sub InitExcelDefaultPaths()
+    DWH_LANG = UCase$(Trim$(DWH_LANG))
+    If DWH_LANG <> "RU" And DWH_LANG <> "EN" Then DWH_LANG = "EN"
+
     Dim sysRoot As String: sysRoot = GetSystemRootDir()
     Dim drvRoot As String: drvRoot = Left$(sysRoot, 3)
 
@@ -156,9 +149,74 @@ Public Sub InitExcelDefaultPaths()
     If Len(Trim$(DWH_Excel_Vals)) = 0 Then DWH_Excel_Vals = drvRoot & DWH_EXCEL_PREFIX & "Vals"
     If Len(Trim$(DWH_Excel_KVals)) = 0 Then DWH_Excel_KVals = drvRoot & DWH_EXCEL_PREFIX & "KVals"
     If Len(Trim$(DWH_Excel_CCKVals)) = 0 Then DWH_Excel_CCKVals = drvRoot & DWH_EXCEL_PREFIX & "CCKVals"
+    If Len(Trim$(DWH_Excel_DWH)) = 0 Then DWH_Excel_DWH = drvRoot & DWH_EXCEL_PREFIX & "DWH"
+    If Len(Trim$(DWH_Excel_CC)) = 0 Then DWH_Excel_CC = drvRoot & DWH_EXCEL_PREFIX & "CC"
+    If Len(Trim$(DWH_BLOB_Dir)) = 0 Then DWH_BLOB_Dir = drvRoot & "DWH_Registry_BLOBs"
 
     If DWH_Excel_ReadChunkRows <= 0 Then DWH_Excel_ReadChunkRows = 50000
     If DWH_Excel_MaxRowsPerSheet <= 0 Then DWH_Excel_MaxRowsPerSheet = 500000
 End Sub
 
+Public Function GetDefaultDD() As Object
+    If DefaultDD Is Nothing Then
+        Set DefaultDD = CreateObject("Scripting.Dictionary")
+        DefaultDD.CompareMode = 1
+        DefaultDD("PNTS") = "EXCEL"
+        DefaultDD("DWH") = "EXCEL"
+        DefaultDD("CC") = "EXCEL"
+        DefaultDD("KEYS") = "EXCEL"
+        DefaultDD("VALS") = "EXCEL"
+        DefaultDD("KVALS") = "EXCEL"
+        DefaultDD("CCKVALS") = "EXCEL"
+    End If
+    Set GetDefaultDD = DefaultDD
+End Function
+
+Public Function ResolveDD_Spec(ByVal ddName As String, Optional ByVal jobDD As Object = Nothing) As String
+    Dim keyName As String: keyName = UCase$(Trim$(ddName))
+    If Left$(keyName, 3) = "RG." Then keyName = Mid$(keyName, 4)
+
+    If Not jobDD Is Nothing Then
+        If jobDD.Exists(keyName) Then
+            ResolveDD_Spec = Trim$(CStr(jobDD(keyName)))
+            Exit Function
+        End If
+    End If
+
+    Dim defDict As Object: Set defDict = GetDefaultDD()
+    If defDict.Exists(keyName) Then
+        ResolveDD_Spec = Trim$(CStr(defDict(keyName)))
+    Else
+        ResolveDD_Spec = "EXCEL"
+    End If
+End Function
+
+Public Function ResolveDD(ByVal ddName As String, Optional ByVal jobDD As Object = Nothing) As String
+    Dim spec As String: spec = ResolveDD_Spec(ddName, jobDD)
+    Dim pPos As Long: pPos = InStr(1, spec, ";")
+    If pPos > 0 Then
+        ResolveDD = UCase$(Trim$(Left$(spec, pPos - 1)))
+    Else
+        ResolveDD = UCase$(Trim$(spec))
+    End If
+End Function
+
+Public Function ResolveDD_Param(ByVal ddName As String, ByVal paramKey As String, _
+                                Optional ByVal jobDD As Object = Nothing, _
+                                Optional ByVal defaultVal As String = "") As String
+    Dim spec As String: spec = ResolveDD_Spec(ddName, jobDD)
+    Dim parts() As String: parts = Split(spec, ";")
+    Dim targetPrefix As String: targetPrefix = UCase$(Trim$(paramKey)) & "="
+    Dim i As Long, token As String
+
+    For i = 1 To UBound(parts)
+        token = Trim$(parts(i))
+        If UCase$(Left$(token, Len(targetPrefix))) = targetPrefix Then
+            ResolveDD_Param = Trim$(Mid$(token, Len(targetPrefix) + 1))
+            Exit Function
+        End If
+    Next i
+
+    ResolveDD_Param = defaultVal
+End Function
 

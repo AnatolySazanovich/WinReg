@@ -21,26 +21,25 @@ Private Const ES_SYSTEM_REQUIRED As Long = &H1&
 
 Private curStart As Currency
 Private curFreq As Currency
-' Красивая и безопасная обёртка для копирования памяти
+
 Public Sub CopyMemory(ByVal destPtr As LongPtr, ByVal srcPtr As LongPtr, ByVal bytesCount As Long)
 
     If destPtr = 0 Or srcPtr = 0 Or bytesCount <= 0 Then Exit Sub
     RtlMoveMemory destPtr, srcPtr, bytesCount
 End Sub
-' Сервисная функция: Быстрое превращение первых 4 байт массива в Long
+
 Public Function CastBytesToLong(ByRef bytes() As Byte) As Long
     Dim result As Long
-    ' Передаем адреса элементов в нашу обертку
+
     CopyMemory VarPtr(result), VarPtr(bytes(0)), 4
     CastBytesToLong = result
 End Function
 
-' Начать отсчет времени
 Public Sub StartTimer()
     QueryPerformanceFrequency curFreq
     QueryPerformanceCounter curStart
 End Sub
-' Получить прошедшее время в миллисекундах (с дробной частью)
+
 Public Function StopTimer() As Double
     Dim curEnd As Currency
     If curFreq = 0 Then
@@ -48,7 +47,7 @@ Public Function StopTimer() As Double
         Exit Function
     End If
     QueryPerformanceCounter curEnd
-    ' Вычисляем разницу и переводим в миллисекунды
+
     StopTimer = CDbl(curEnd - curStart) / CDbl(curFreq) * 1000
 End Function
 Public Sub SetSleepPrevention(ByVal enablePrevent As Boolean)

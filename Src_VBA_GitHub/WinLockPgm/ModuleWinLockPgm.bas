@@ -1,8 +1,6 @@
 Attribute VB_Name = "ModuleWinLockPgm"
 ' @GITHUB_EXPORT
-' НАДСТРОЙКА: WinLockPgm
-' МОДУЛЬ: ModuleWinLockPgm
-' НАЗНАЧЕНИЕ: Высокоуровневая диагностика блокировок файлов и веток реестра
+
 Option Explicit
 
 Public Function GetFileLockInfo(ByVal targetFilePath As String) As String
@@ -65,15 +63,15 @@ End Function
 
 Public Function FormatRegistryAccessError(ByVal regFullPath As String, ByVal winErrCode As Long) As String
     Select Case winErrCode
-        Case 5 ' ERROR_ACCESS_DENIED
+        Case 5
             FormatRegistryAccessError = WinLockIni.MSG_LOCK_REG_DENIED & " Отказано в доступе (ERROR_ACCESS_DENIED=5) к ветке: " & regFullPath & _
                 " | Причина: раздел защищен ACL (SYSTEM/TrustedInstaller) или требуется запуск Excel от имени Администратора."
-        Case 32, 33 ' ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
+        Case 32, 33
             Dim hiveFile As String: hiveFile = MapRootToHiveFile(regFullPath)
             Dim lockDetails As String
             If Len(hiveFile) > 0 Then lockDetails = " | " & GetFileLockInfo(hiveFile)
             FormatRegistryAccessError = WinLockIni.MSG_LOCK_REG_SHARING & " Ветка заблокирована другим процессом (код=" & winErrCode & "): " & regFullPath & lockDetails
-        Case 1018 ' ERROR_KEY_DELETED
+        Case 1018
             FormatRegistryAccessError = WinLockIni.MSG_LOCK_REG_DELETED & " Ветка была удалена во время сканирования (код=1018): " & regFullPath
         Case Else
             FormatRegistryAccessError = WinLockIni.MSG_LOCK_REG_OTHER & " Ошибка Win32 API (код=" & winErrCode & ") при открытии ветки: " & regFullPath
@@ -107,7 +105,6 @@ Private Function Utf16BufToString(ByRef buf() As Integer) As String
     Utf16BufToString = Trim$(s)
 End Function
 
-' ГЛАВНАЯ ПРОЦЕДУРА: Управляет захватом памяти и запускает пошаговые этапы
 Public Sub ScanSystemLocks(ByVal targetTypeName As String)
     Dim status As Long
     Dim bufferSize As LongPtr: bufferSize = 4& * 1024 * 1024
@@ -115,7 +112,6 @@ Public Sub ScanSystemLocks(ByVal targetTypeName As String)
     Dim returnLength As Long
     Dim numberOfHandles As LongPtr
 
-    ' 1. Динамический захват виртуальной памяти ядра Windows
     Do
         pBuffer = WinLockAPI.VirtualAlloc(0, bufferSize, WinLockAPI.MEM_COMMIT, WinLockAPI.PAGE_READWRITE)
         If pBuffer = 0 Then Exit Sub
@@ -136,7 +132,6 @@ Public Sub ScanSystemLocks(ByVal targetTypeName As String)
 
     WinLockAPI.CopyMemory VarPtr(numberOfHandles), pBuffer, 8
 
-    ' 2. ЭТАП 1: Вычисляем числовой индекс типа объекта (вызов выделенной функции)
     Dim targetTypeIndex As Long
     targetTypeIndex = FindTypeIndexByName(pBuffer, numberOfHandles, targetTypeName)
 
@@ -148,15 +143,11 @@ Public Sub ScanSystemLocks(ByVal targetTypeName As String)
 
     Debug.Print " -> Анализ завершен. Типу '" & targetTypeName & "' соответствует индекс: " & targetTypeIndex
 
-    ' 3. ЭТАП 2: Запускаем фильтрацию и экспорт массива в CSV (вызов выделенной функции)
     Call ExportMatchesToCSV(pBuffer, numberOfHandles, targetTypeIndex, targetTypeName)
 
-    ' Санитарное освобождение памяти ядра
     If pBuffer <> 0 Then WinLockAPI.VirtualFree pBuffer, 0, WinLockAPI.MEM_RELEASE
 End Sub
-' НАДСТРОЙКА: WinLockPgm (ЧАСТЬ 2 ИЗ 3)
 
-' ВСПАМОГАТЕЛЬНАЯ ФУНКЦИЯ ЭТАПА 1: Динамически вычисляет числовой индекс по тексту типа
 Private Function FindTypeIndexByName(ByVal pBuffer As LongPtr, ByVal numberOfHandles As LongPtr, ByVal targetTypeName As String) As Long
     Dim entrySize As LongPtr: entrySize = 24
     Dim pCurrentEntry As LongPtr: pCurrentEntry = pBuffer + 8
@@ -166,7 +157,7 @@ Private Function FindTypeIndexByName(ByVal pBuffer As LongPtr, ByVal numberOfHan
     Dim myPID As Long: myPID = WinLockAPI.GetCurrentProcessId()
     Dim hMyProcess As LongPtr: hMyProcess = WinLockAPI.GetCurrentProcess()
 
-    FindTypeIndexByName = -1 ' По умолчанию индекс не найден
+    FindTypeIndexByName = -1
 
     For i = 0 To numberOfHandles - 1
         WinLockAPI.CopyMemory VarPtr(udtEntry), pCurrentEntry, entrySize
@@ -192,7 +183,7 @@ Private Function FindTypeIndexByName(ByVal pBuffer As LongPtr, ByVal numberOfHan
                             FindTypeIndexByName = udtEntry.ObjectTypeIndex
                             WinLockAPI.VirtualFree pObjInfo, 0, WinLockAPI.MEM_RELEASE
                             WinLockAPI.CloseHandle hDup
-                            Exit Function ' Индекс найден, выходим!
+                            Exit Function
                         End If
                     End If
                 End If
@@ -204,7 +195,6 @@ Private Function FindTypeIndexByName(ByVal pBuffer As LongPtr, ByVal numberOfHan
     Next i
 End Function
 
-' ВСПАМОГАТЕЛЬНАЯ ПРОЦЕДУРА ЭТАПА 2: Фильтрует мусор и выгружает совпадения в CSV-поток
 Private Sub ExportMatchesToCSV(ByVal pBuffer As LongPtr, ByVal numberOfHandles As LongPtr, ByVal targetTypeIndex As Long, ByVal targetTypeName As String)
     Dim sep As String: sep = WinLockIni.sep
     Dim fullReportPath As String
@@ -272,9 +262,7 @@ Private Sub ExportMatchesToCSV(ByVal pBuffer As LongPtr, ByVal numberOfHandles A
     Debug.Print " Собрано активных объектов типа '" & targetTypeName & "': " & Format(matchCount, "#,##0")
     Debug.Print "---------------------------------------------------------"
 End Sub
-' НАДСТРОЙКА: WinLockPgm (ЧАСТЬ 3 ИЗ 3)
 
-' СЕРВИСНАЯ ФУНКЦИЯ: По чужому PID и хэндлу извлекает полный текстовый путь ресурса из ядра
 Private Function GetObjectNameByHandle(ByVal targetPID As Long, ByVal hSource As Integer) As String
     Dim hMyProcess As LongPtr: hMyProcess = WinLockAPI.GetCurrentProcess()
     Dim hProcessSource As LongPtr
@@ -305,7 +293,6 @@ Private Function GetObjectNameByHandle(ByVal targetPID As Long, ByVal hSource As
     WinLockAPI.CloseHandle hProcessSource
 End Function
 
-' СЕРВИСНАЯ ФУНКЦИЯ: Превращает абстрактный числовой PID в текстовое имя процесса EXE
 Private Function GetProcessNameByPID(ByVal dwProcessId As Long) As String
     If dwProcessId = 4 Then
         GetProcessNameByPID = "System"
@@ -337,21 +324,19 @@ Private Function GetProcessNameByPID(ByVal dwProcessId As Long) As String
         GetProcessNameByPID = "[ID: " & dwProcessId & "]"
     End If
 End Function
-' НАДСТРОЙКА: WinLockPgm (ДОПОЛНЕНИЕ ДЛЯ КАРТЫ ИНТЕГРАЦИИ)
-' ФУНКЦИЯ: Генерирует в ОЗУ высокоскоростную карту блокировок специально для WinRegPgm
+
 Public Function GetRegistryLockMap() As Object
     Dim lockMap As Object
     Set lockMap = CreateObject("Scripting.Dictionary")
-    lockMap.CompareMode = 1 ' Без учета регистра букв
+    lockMap.CompareMode = 1
 
     Dim status As Long
     Dim bufferSize As LongPtr
-    bufferSize = 4& * 1024 * 1024 ' Что означает амперсанд после 4? Почему именно такая формула для размера буфера?
+    bufferSize = 4& * 1024 * 1024
     Dim pBuffer As LongPtr
     Dim returnLength As Long
     Dim numberOfHandles As LongPtr
 
-    ' Быстрый захват памяти ядра
     Do
         pBuffer = WinLockAPI.VirtualAlloc(0, bufferSize, WinLockAPI.MEM_COMMIT, WinLockAPI.PAGE_READWRITE)
         If pBuffer = 0 Then Set GetRegistryLockMap = lockMap: Exit Function
@@ -368,7 +353,6 @@ Public Function GetRegistryLockMap() As Object
     If status = WinLockAPI.STATUS_SUCCESS Then
         WinLockAPI.CopyMemory VarPtr(numberOfHandles), pBuffer, 8
 
-        ' Вычисляем индекс типа "Key" на лету (используем нашу готовую логику из Части 2)
         Dim targetTypeIndex As Long
         targetTypeIndex = FindTypeIndexByName(pBuffer, numberOfHandles, "Key")
 
@@ -378,7 +362,6 @@ Public Function GetRegistryLockMap() As Object
             Dim udtEntry As WinLockAPI.SYSTEM_HANDLE_TABLE_ENTRY_INFO
             Dim i As LongPtr
 
-            ' Заполняем карту
             For i = 0 To numberOfHandles - 1
                 WinLockAPI.CopyMemory VarPtr(udtEntry), pCurrentEntry, entrySize
 
@@ -386,10 +369,8 @@ Public Function GetRegistryLockMap() As Object
                     Dim objectPath As String
                     objectPath = GetObjectNameByHandle(udtEntry.ProcessId, udtEntry.HandleValue)
 
-                    ' Если это реальный текстовый путь и мы его еще не занесли
                     If objectPath <> "" Then
-                        ' Очищаем системный префикс Native API для точного совпадения с WinReg
-                        ' (\REGISTRY\MACHINE\SOFTWARE -> SOFTWARE)
+
                         Dim cleanPath As String
                         cleanPath = LCase$(objectPath)
                         cleanPath = Replace(cleanPath, "\registry\machine\", "")
@@ -407,12 +388,11 @@ Public Function GetRegistryLockMap() As Object
     End If
 
     If pBuffer <> 0 Then WinLockAPI.VirtualFree pBuffer, 0, WinLockAPI.MEM_RELEASE
-    Set GetRegistryLockMap = lockMap ' Возвращаем готовую РЛС-карту в WinRegPgm
+    Set GetRegistryLockMap = lockMap
 End Function
 Public Function PreCheckRegistryLock(ByVal fullRegPath As String, ByRef outDiagMsg As String) As Boolean
     Dim uPath As String: uPath = UCase$(Trim$(fullRegPath))
 
-    ' 1. Эксклюзивные системные кусты ядра (SAM, SECURITY, BCD)
     If uPath = "HKLM\SAM" Or Left$(uPath, 9) = "HKLM\SAM\" Or _
         uPath = "HKLM\SECURITY" Or Left$(uPath, 14) = "HKLM\SECURITY\" Or _
         uPath = "HKLM\BCD00000000" Or Left$(uPath, 17) = "HKLM\BCD00000000\" Then
@@ -441,5 +421,4 @@ Public Function PreCheckQueryInfoLock(ByVal fullRegPath As String, ByRef outDiag
     End If
     PreCheckQueryInfoLock = False
 End Function
-
 

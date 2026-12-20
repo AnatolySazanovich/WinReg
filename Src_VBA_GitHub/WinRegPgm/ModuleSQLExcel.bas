@@ -1,6 +1,6 @@
 Attribute VB_Name = "ModuleSQLExcel"
 ' @GITHUB_EXPORT
-' НАДСТРОЙКА: WinRegPgm  МОДУЛЬ: ModuleSQLExcel
+
 Option Explicit
 
 Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger As MsgLogger = Nothing)
@@ -17,16 +17,16 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
     End If
 
     If Not activeLogger Is Nothing Then
-        activeLogger.WriteLog "[SQLEXCEL] Запуск скрипта: " & fullScriptPath
+        activeLogger.WriteLog "[SQLEXCEL] " & LMsg("Running script: ", "Запуск скрипта: ") & fullScriptPath
     End If
 
     Dim fso As Object: Set fso = CreateObject("Scripting.FileSystemObject")
     If Not fso.FileExists(fullScriptPath) Then
         Set fso = Nothing
-        Err.Raise vbObjectError + 720, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-020] Скрипт не найден: " & fullScriptPath
-    End If
+        Err.Raise vbObjectError + 720, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-020] " & LMsg("Script not found: ", "Скрипт не найден: ") & fullScriptPath
 
-    ' Читаем скрипт построчно (Windows-1251)
+        End If
+
     Dim ff As Integer: ff = FreeFile
     Open fullScriptPath For Input As #ff
     Dim rawLines() As String, lineCnt As Long: lineCnt = 0
@@ -44,10 +44,9 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
 
     If lineCnt = 0 Then
         Set fso = Nothing
-        Err.Raise vbObjectError + 721, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-021] Скрипт пуст: " & fullScriptPath
+        Err.Raise vbObjectError + 721, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-021] " & LMsg("Script is empty: ", "Скрипт пуст: ") & fullScriptPath
     End If
 
-    ' Разбор заголовка: CREATE BOOK <TABLE_NAME> (...) или CREATE SHEET <TABLE_NAME> (...)
     Dim headerLine As String: headerLine = rawLines(0)
     Dim uHeader As String: uHeader = UCase$(headerLine)
     Dim restStr As String
@@ -58,7 +57,9 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         restStr = Trim$(Mid$(headerLine, 13))
     Else
         Set fso = Nothing
-        Err.Raise vbObjectError + 722, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-022] Ожидается CREATE BOOK: " & headerLine
+        Err.Raise vbObjectError + 722, "ModuleSQLExcel.SQLExcel", _
+            "[WRG-XLS-022] " & LMsg("Expected CREATE BOOK: ", "Ожидается CREATE BOOK: ") & headerLine
+
     End If
 
     Dim pPos As Long: pPos = InStr(1, restStr, "(")
@@ -69,31 +70,32 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         tableName = UCase$(Trim$(restStr))
     End If
 
-    ' Определяем путь к целевой книге и имя первого листа
     Dim targetBookPath As String, sheetName As String
+
     Select Case tableName
         Case "RG.PNTS", "PNTS":       targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_Pnts) & "TS_RG_Pnts.xlsx":       sheetName = "PNTS"
+        Case "RG.DWH", "DWH":         targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_DWH) & "TS_RG_DWH.xlsx":         sheetName = "DWH"
+        Case "RG.CC", "CC":           targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_CC) & "TS_RG_CC.xlsx":           sheetName = "CC"
         Case "RG.KEYS", "KEYS":       targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_Keys) & "TS_RG_Keys.xlsx":       sheetName = "KEYS"
         Case "RG.VALS", "VALS":       targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_Vals) & "TS_RG_Vals.xlsx":       sheetName = "VALS"
         Case "RG.KVALS", "KVALS":     targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_KVals) & "TS_RG_KVals.xlsx":     sheetName = "KVALS"
         Case "RG.CCKVALS", "CCKVALS": targetBookPath = NormDir(ModuleWinRegIni.DWH_Excel_CCKVals) & "TS_RG_CCKVals.xlsx": sheetName = "CCKVALS"
         Case Else
             Set fso = Nothing
-            Err.Raise vbObjectError + 723, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-023] Неизвестная таблица: " & tableName
+            Err.Raise vbObjectError + 723, "ModuleSQLExcel.SQLExcel", _
+                "[WRG-XLS-023] " & LMsg("Unknown table: ", "Неизвестная таблица: ") & tableName
     End Select
 
-    ' Автосоздание каталога хранения без необходимости запускать RGexcelMkdir.bat
     Dim parentFolder As String: parentFolder = fso.GetParentFolderName(targetBookPath)
     If Len(parentFolder) > 0 Then
         If Not fso.FolderExists(parentFolder) Then
             fso.CreateFolder parentFolder
             If Not activeLogger Is Nothing Then
-                activeLogger.WriteLog "[SQLEXCEL] Создан каталог хранилища: " & parentFolder
+                activeLogger.WriteLog "[SQLEXCEL] " & LMsg("Created storage folder: ", "Создан каталог хранилища: ") & parentFolder
             End If
         End If
     End If
 
-    ' Собираем тело определения колонок между "(" и ")"
     Dim fullBody As String: fullBody = ""
     Dim i As Long
     For i = 0 To lineCnt - 1
@@ -104,7 +106,9 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
     Dim closeParen As Long: closeParen = InStrRev(fullBody, ")")
     If openParen = 0 Or closeParen <= openParen Then
         Set fso = Nothing
-        Err.Raise vbObjectError + 724, "ModuleSQLExcel.SQLExcel", "[WRG-XLS-024] Не найдено описание колонок в скобках."
+        Err.Raise vbObjectError + 724, "ModuleSQLExcel.SQLExcel", _
+            "[WRG-XLS-024] " & LMsg("Column definitions in parentheses not found.", "Не найдено описание колонок в скобках.")
+
     End If
 
     Dim colsSpec As String: colsSpec = Mid$(fullBody, openParen + 1, closeParen - openParen - 1)
@@ -118,7 +122,7 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         defItem = Trim$(colDefs(i))
         If Len(defItem) > 0 Then
             uDef = UCase$(defItem)
-            ' Пропускаем табличные ограничения PRIMARY KEY / CONSTRAINT / FOREIGN KEY
+
             If Left$(uDef, 11) <> "PRIMARY KEY" And Left$(uDef, 10) <> "CONSTRAINT" And Left$(uDef, 11) <> "FOREIGN KEY" Then
                 tokens = Split(NormalizeSpaces(defItem), " ")
                 cName = Trim$(tokens(0))
@@ -136,11 +140,11 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         End If
     Next i
 
-    ' Удаляем старый файл книги при наличии
     If fso.FileExists(targetBookPath) Then
         fso.DeleteFile targetBookPath, True
         If Not activeLogger Is Nothing Then
-            activeLogger.WriteLog "[SQLEXCEL] Удален старый файл книги: " & targetBookPath
+            activeLogger.WriteLog "[SQLEXCEL] " & LMsg("Deleted old workbook: ", "Удален старый файл книги: ") & targetBookPath
+
         End If
     End If
     Set fso = Nothing
@@ -148,11 +152,10 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
 
-    Dim wb As Workbook: Set wb = Workbooks.Add(xlWBATWorksheet)
-    Dim ws As Worksheet: Set ws = wb.Worksheets(1)
+    Dim Wb As Workbook: Set Wb = Workbooks.Add(xlWBATWorksheet)
+    Dim ws As Worksheet: Set ws = Wb.Worksheets(1)
     ws.name = sheetName
 
-    ' Заполняем шапку, раскрашиваем столбцы и шапку по типам данных и выделяем NOT NULL жирным
     Dim c As Long, hdrCell As Range
     Dim colColor As Long, hdrColor As Long
     For c = 0 To colCount - 1
@@ -163,21 +166,20 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         hdrCell.Borders.Color = RGB(180, 180, 180)
 
         If InStr(1, colTypes(c), "NUM") > 0 Or InStr(1, colTypes(c), "INT") > 0 Or InStr(1, colTypes(c), "LONG") > 0 Then
-            colColor = RGB(242, 245, 252) ' Светло-голубой фон столбца (числа)
-            hdrColor = RGB(217, 225, 242) ' Насыщенный голубой для шапки
+            colColor = RGB(242, 245, 252)
+            hdrColor = RGB(217, 225, 242)
         ElseIf InStr(1, colTypes(c), "DATE") > 0 Or InStr(1, colTypes(c), "TIME") > 0 Then
-            colColor = RGB(254, 246, 240) ' Светло-песочный фон столбца (дата/время)
-            hdrColor = RGB(252, 228, 214) ' Насыщенный песочный для шапки
+            colColor = RGB(254, 246, 240)
+            hdrColor = RGB(252, 228, 214)
         Else
-            colColor = RGB(244, 249, 241) ' Светло-зеленый фон столбца (строки)
-            hdrColor = RGB(226, 239, 218) ' Насыщенный зеленый для шапки
+            colColor = RGB(244, 249, 241)
+            hdrColor = RGB(226, 239, 218)
         End If
 
         ws.Columns(c + 1).Interior.Color = colColor
         hdrCell.Interior.Color = hdrColor
     Next c
 
-    ' Автоподбор ширины шапки, гарантированное включение автофильтра и запас места под стрелку / дату
     ws.Range(ws.Cells(1, 1), ws.Cells(1, colCount)).Columns.AutoFit
     If Not ws.AutoFilterMode Then
         ws.Range(ws.Cells(1, 1), ws.Cells(1, colCount)).AutoFilter
@@ -189,15 +191,15 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         End If
     Next c
 
-    wb.SaveAs Filename:=targetBookPath, FileFormat:=xlOpenXMLWorkbook
-    wb.Close False
+    Wb.SaveAs Filename:=targetBookPath, FileFormat:=xlOpenXMLWorkbook
+    Wb.Close False
 
     Application.DisplayAlerts = True
     Application.ScreenUpdating = True
 
     Dim elSec As Double: elSec = ModuleWinRegPgm.CalcElapsedSeconds(tStart)
     If Not activeLogger Is Nothing Then
-        activeLogger.WriteLog "[SQLEXCEL ФИНИШ] Создана пустая книга (" & colCount & " колонок): " & targetBookPath & " за " & Format$(elSec, "0.00") & " сек."
+        activeLogger.WriteLog "[SQLEXCEL FINISH] " & LMsg("Created empty workbook (" & colCount & " cols): ", "Создана пустая книга (" & colCount & " колонок): ") & targetBookPath & " (" & Format$(elSec, "0.00") & " s)"
     End If
 End Sub
 

@@ -1,0 +1,18 @@
+CREATE BOOK RG.CC (
+    CCK        NUMBER   NOT NULL,
+    CCV        NUMBER,
+    CCN        NUMBER,
+    IPNT1      NUMBER,
+    IPNT2      NUMBER,
+    LVL        NUMBER   NOT NULL,
+    TP         NUMBER,
+    NM         VARCHAR2(1024),
+    SVL        VARCHAR2(4000),
+    SVL2       VARCHAR2(4000),
+    KEY_PATH   VARCHAR2(4000) NOT NULL,
+    SORT_PATH  VARCHAR2(1024) NOT NULL,
+    IDWH1      NUMBER,
+    IDWH2      NUMBER,
+    VL         VARCHAR2(4000),
+    VL2        VARCHAR2(4000)
+)

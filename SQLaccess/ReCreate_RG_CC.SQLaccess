@@ -1,0 +1,22 @@
+-- @DB: {DWH_AccDB_CC}TS_RG_CC.accdb
+-- @RECREATE_DB
+
+CREATE TABLE CC (
+    CCK        INTEGER NOT NULL,
+    CCV        INTEGER,
+    CCN        INTEGER,
+    IPNT1      INTEGER,
+    IPNT2      INTEGER,
+    LVL        INTEGER NOT NULL,
+    TP         INTEGER,
+    NM         MEMO,
+    SVL        MEMO,
+    SVL2       MEMO,
+    KEY_PATH   MEMO    NOT NULL,
+    SORT_PATH  MEMO    NOT NULL,
+    IDWH1      LONG,
+    IDWH2      LONG,
+    VL         MEMO,
+    VL2        MEMO
+);
+

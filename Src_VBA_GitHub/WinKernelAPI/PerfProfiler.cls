@@ -1,6 +1,6 @@
 VERSION 1.0 CLASS
 BEGIN
-  MultiUse = -1  'True
+  MultiUse = -1
 END
 Attribute VB_Name = "PerfProfiler"
 Attribute VB_GlobalNameSpace = False
@@ -8,93 +8,136 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = True
 ' @GITHUB_EXPORT
+
 Option Explicit
 
 Private Type TMetricSlot
-    Label As String
-    Cnt As Long
+    Name As String
+    CallCount As Long
     TotalTicks As Currency
     MinTicks As Currency
     MaxTicks As Currency
+    startTick As Currency
+    IsRegistered As Boolean
 End Type
 
 Private m_Slots() As TMetricSlot
 Private m_MaxSlots As Long
 Private m_Freq As Currency
+Private m_Enabled As Boolean
 
-' Инициализация таблицы метрик заданного размера
-Public Sub Setup(ByVal maxMetrics As Long)
-    m_MaxSlots = maxMetrics
-    ReDim m_Slots(1 To m_MaxSlots)
-    ModuleWinKernelAPI.QueryPerformanceFrequency m_Freq
-
-    Dim i As Long
-    For i = 1 To m_MaxSlots
-        m_Slots(i).Label = "Metric #" & i
-        m_Slots(i).Cnt = 0
-        m_Slots(i).TotalTicks = 0
-        m_Slots(i).MinTicks = 999999999999@
-        m_Slots(i).MaxTicks = 0
-    Next i
+Private Sub Class_Initialize()
+    If QueryPerformanceFrequency(m_Freq) = 0 Then m_Freq = 0
+    m_Enabled = (m_Freq > 0)
 End Sub
 
-' Регистрация понятного названия метрики
-Public Sub RegisterMetric(ByVal metricId As Long, ByVal metricLabel As String)
-    If metricId >= 1 And metricId <= m_MaxSlots Then
-        m_Slots(metricId).Label = metricLabel
+Public Sub Setup(ByVal maxCount As Long)
+    m_MaxSlots = maxCount
+    If maxCount > 0 Then
+        ReDim m_Slots(0 To maxCount)
     End If
 End Sub
 
-' Быстрый съем отметки таймера QPC
+Public Sub RegisterMetric(ByVal slotId As Long, ByVal metricName As String)
+    If slotId < 0 Or slotId > m_MaxSlots Then Exit Sub
+    m_Slots(slotId).Name = metricName
+    m_Slots(slotId).CallCount = 0
+    m_Slots(slotId).TotalTicks = 0
+    m_Slots(slotId).MinTicks = 922337203685477.5807@
+    m_Slots(slotId).MaxTicks = 0
+    m_Slots(slotId).IsRegistered = True
+End Sub
+
 Public Function NowTicks() As Currency
-    ModuleWinKernelAPI.QueryPerformanceCounter NowTicks
+    Dim t As Currency
+    QueryPerformanceCounter t
+    NowTicks = t
 End Function
 
-' Фиксация интервала выполнения
-Public Sub AddTicks(ByVal metricId As Long, ByVal tStart As Currency, ByVal tEnd As Currency)
-    If metricId < 1 Or metricId > m_MaxSlots Then Exit Sub
-    Dim dt As Currency
-    dt = tEnd - tStart
-    If dt < 0 Then dt = 0
+Public Sub StartOp(ByVal slotId As Long)
+    If Not m_Enabled Then Exit Sub
+    If slotId < 0 Or slotId > m_MaxSlots Then Exit Sub
+    QueryPerformanceCounter m_Slots(slotId).startTick
+End Sub
 
-    With m_Slots(metricId)
-        .Cnt = .Cnt + 1
-        .TotalTicks = .TotalTicks + dt
-        If dt < .MinTicks Then .MinTicks = dt
-        If dt > .MaxTicks Then .MaxTicks = dt
+Public Sub EndOp(ByVal slotId As Long, Optional ByVal explicitStart As Currency = 0)
+    If Not m_Enabled Then Exit Sub
+    If slotId < 0 Or slotId > m_MaxSlots Then Exit Sub
+    Dim endT As Currency
+    QueryPerformanceCounter endT
+
+    Dim st As Currency
+    If explicitStart <> 0 Then st = explicitStart Else st = m_Slots(slotId).startTick
+    Dim diff As Currency: diff = endT - st
+    If diff < 0 Then diff = 0
+
+    With m_Slots(slotId)
+        .CallCount = .CallCount + 1
+        .TotalTicks = .TotalTicks + diff
+        If diff < .MinTicks Then .MinTicks = diff
+        If diff > .MaxTicks Then .MaxTicks = diff
     End With
 End Sub
 
-' Универсальный вывод итоговой таблицы в любой логгер (через CallByName, без жесткой привязки типов!)
-Public Sub WriteReport(ByRef targetLogger As Object, Optional ByVal title As String = "ПРОФИЛЬ ПРОИЗВОДИТЕЛЬНОСТИ (QPC)")
-    If m_Freq <= 0 Or targetLogger Is Nothing Then Exit Sub
+Public Sub WriteReport(ByRef Log As Object, Optional ByVal title As String = "PERFORMANCE PROFILE (QPC)", Optional ByVal lang As String = "EN")
+    If Not m_Enabled Then Exit Sub
+    If Log Is Nothing Then Exit Sub
+    If m_MaxSlots <= 0 Then Exit Sub
 
-    targetLogger.WriteLog "=== " & title & " ===", False
-    Dim i As Long
-    Dim totSec As Double, avgUs As Double, minUs As Double, maxUs As Double
-    Dim lineStr As String
+    Dim isRu As Boolean: isRu = (UCase$(Trim$(lang)) = "RU")
+    Dim lblPref As String, lblCalls As String, lblTotal As String
+    Dim lblSec As String, lblUs As String
 
-    For i = 1 To m_MaxSlots
+    If isRu Then
+        lblPref = "[ПРОФИЛЬ] "
+        lblCalls = " | Вызовов: "
+        lblTotal = " | Всего: "
+        lblSec = " с | Avg: "
+        lblUs = " мкс"
+    Else
+        lblPref = "[PROFILE] "
+        lblCalls = " | Calls: "
+        lblTotal = " | Total: "
+        lblSec = " s | Avg: "
+        lblUs = " us"
+    End If
+
+    Log.WriteLog "=== " & title & " ==="
+
+    Dim i As Long, totalSec As Double, avgUs As Double, minUs As Double, maxUs As Double
+    For i = 0 To m_MaxSlots
         With m_Slots(i)
-            If .Cnt > 0 Then
-                totSec = CDbl(.TotalTicks) / CDbl(m_Freq)
-                avgUs = (totSec * 1000000#) / CDbl(.Cnt)
+            If .IsRegistered And .CallCount > 0 Then
+                totalSec = CDbl(.TotalTicks) / CDbl(m_Freq)
+                avgUs = (totalSec / .CallCount) * 1000000#
                 minUs = (CDbl(.MinTicks) / CDbl(m_Freq)) * 1000000#
                 maxUs = (CDbl(.MaxTicks) / CDbl(m_Freq)) * 1000000#
-            Else
-                totSec = 0: avgUs = 0: minUs = 0: maxUs = 0
-            End If
 
-            lineStr = "[ПРОФИЛЬ] " & Left$(.Label & Space$(27), 27) & _
-                " | Вызовов: " & Format$(.Cnt, "000000000") & _
-                " | Всего: " & Format$(totSec, "0.000") & " с" & _
-                " | Avg: " & Format$(avgUs, "0.0") & " мкс" & _
-                " | Min: " & Format$(minUs, "0.0") & " мкс" & _
-                " | Max: " & Format$(maxUs, "0.0") & " мкс"
-            targetLogger.WriteLog lineStr, False
+                Log.WriteLog lblPref & PadRight(.Name, 34) & _
+                             lblCalls & Format$(.CallCount, "00000000") & _
+                             lblTotal & Format$(totalSec, "0.000") & _
+                             lblSec & Format$(avgUs, "0.0") & lblUs & _
+                             " | Min: " & Format$(minUs, "0.0") & lblUs & _
+                             " | Max: " & Format$(maxUs, "0.0") & lblUs
+            End If
         End With
     Next i
-    targetLogger.WriteLog "=============================================================", False
 End Sub
 
+Private Function PadRight(ByVal s As String, ByVal totalLen As Long) As String
+    If Len(s) >= totalLen Then PadRight = s Else PadRight = s & Space$(totalLen - Len(s))
+End Function
+Public Sub AddTicks(ByVal slotId As Long, ByVal startTick As Currency, ByVal endTick As Currency)
+    If Not m_Enabled Then Exit Sub
+    If slotId < 0 Or slotId > m_MaxSlots Then Exit Sub
+    Dim diff As Currency: diff = endTick - startTick
+    If diff < 0 Then diff = 0
+
+    With m_Slots(slotId)
+        .CallCount = .CallCount + 1
+        .TotalTicks = .TotalTicks + diff
+        If diff < .MinTicks Then .MinTicks = diff
+        If diff > .MaxTicks Then .MaxTicks = diff
+    End With
+End Sub
 

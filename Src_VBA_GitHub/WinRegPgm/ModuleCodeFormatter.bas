@@ -1,30 +1,25 @@
 Attribute VB_Name = "ModuleCodeFormatter"
-' @GITHUB_EXPORT
 Option Explicit
 
-' ============================================================================
-' МОДУЛЬ: ModuleCodeFormatter
-' НАЗНАЧЕНИЕ: Параметризованный Pretty-Printer, очистка отладочных комментариев
 '             и выборочный экспорт модулей с меткой '@GITHUB_EXPORT
-' ============================================================================
 
 Private Const INDENT_SIZE As Long = 4
 Private Const ANNOTATION_SCAN_LINES As Long = 25
 
-' Главная параметризованная точка входа
 Public Sub FormatAndExportProjects( _
     ByVal exportBaseDir As String, _
     Optional ByVal cleanCommentYears As String = "2026,2027", _
     Optional ByVal githubOnly As Boolean = True, _
     Optional ByVal githubTag As String = "@GITHUB_EXPORT", _
-    Optional ByVal targetProjects As Variant)
-
+    Optional ByVal targetProjects As Variant, _
+    Optional ByVal stripComments As Boolean = False, _
+    Optional ByVal skipFormat As Boolean = False)
 
     If IsMissing(targetProjects) Or IsEmpty(targetProjects) Then
         targetProjects = Array("WinRegIni", "WinRegAPI", "WinKernelAPI", "WinRegPgm", "WinRegJob", _
                                "WinLockPgm", "WinLockAPI", "WinLockIni")
     End If
- 
+
     Dim yearsArr() As String
     If Len(Trim$(cleanCommentYears)) > 0 Then
         yearsArr = Split(Replace(cleanCommentYears, " ", ""), ",")
@@ -45,10 +40,11 @@ Public Sub FormatAndExportProjects( _
             foundProjCount = foundProjCount + 1
             Debug.Print "=== Проект: " & vbProj.name & " ==="
 
-            FormatSingleProject vbProj, yearsArr
-            totalExportedCount = totalExportedCount + ExportSingleProject(vbProj, exportBaseDir & "\" & vbProj.name, githubOnly, githubTag)
-            SaveAddinWorkbook vbProj
+            If Not skipFormat Then FormatSingleProject vbProj, yearsArr
+            totalExportedCount = totalExportedCount + ExportSingleProject(vbProj, exportBaseDir & "\" & vbProj.name, githubOnly, githubTag, stripComments)
+            If Not skipFormat Then SaveAddinWorkbook vbProj
         Else
+
             Debug.Print "[SKIP] Проект не загружен в Excel: " & CStr(projName)
         End If
     Next projName
@@ -59,7 +55,6 @@ Public Sub FormatAndExportProjects( _
            "Каталог выгрузки: " & exportBaseDir, vbInformation, "WinReg Release Exporter"
 End Sub
 
-' Поиск загруженного VBProject по имени
 Private Function FindVBProjectByName(ByVal projectName As String) As Object
     Dim p As Object
     For Each p In Application.VBE.VBProjects
@@ -71,7 +66,6 @@ Private Function FindVBProjectByName(ByVal projectName As String) As Object
     Set FindVBProjectByName = Nothing
 End Function
 
-' Форматирование и очистка комментариев во всех модулях проекта
 Private Sub FormatSingleProject(ByRef vbProj As Object, ByRef yearsArr() As String)
     Dim vbComp As Object
     Dim codeMod As Object
@@ -80,9 +74,9 @@ Private Sub FormatSingleProject(ByRef vbProj As Object, ByRef yearsArr() As Stri
     Dim formattedCode As String
 
     For Each vbComp In vbProj.VBComponents
-        ' 1 = StdModule (.bas), 2 = ClassModule (.cls), 3 = MSForm (.frm)
+
         If vbComp.Type = 1 Or vbComp.Type = 2 Or vbComp.Type = 3 Then
-            ' Не перезаписываем сам работающий модуль форматтера во время исполнения
+
             If StrComp(vbComp.name, "ModuleCodeFormatter", vbTextCompare) <> 0 Then
                 Set codeMod = vbComp.CodeModule
                 lineCount = codeMod.CountOfLines
@@ -99,11 +93,13 @@ Private Sub FormatSingleProject(ByRef vbProj As Object, ByRef yearsArr() As Stri
 End Sub
 
 ' Экспорт модулей/классов (с учетом аннотации @GITHUB_EXPORT)
+
 Private Function ExportSingleProject( _
     ByRef vbProj As Object, _
     ByVal targetDir As String, _
     ByVal githubOnly As Boolean, _
-    ByVal githubTag As String) As Long
+    ByVal githubTag As String, _
+    Optional ByVal stripComments As Boolean = False) As Long
 
     Dim vbComp As Object
     Dim ext As String
@@ -129,6 +125,11 @@ Private Function ExportSingleProject( _
                 outFile = targetDir & "\" & vbComp.name & ext
                 If Dir(outFile) <> "" Then Kill outFile
                 vbComp.Export outFile
+
+                If stripComments Then
+                    StripCommentsFromExportedFile outFile, githubTag
+                End If
+
                 exportedCnt = exportedCnt + 1
                 Debug.Print "  [EXPORTED]  " & outFile
             End If
@@ -152,21 +153,19 @@ Private Function HasExportAnnotation(ByRef vbComp As Object, ByVal tagText As St
     HasExportAnnotation = (InStr(1, headText, UCase$(tagText), vbTextCompare) > 0)
 End Function
 
-' Безопасное сохранение файла .xlam через коллекцию Workbooks
 Private Sub SaveAddinWorkbook(ByRef vbProj As Object)
     On Error Resume Next
-    Dim wb As Workbook
-    For Each wb In Application.Workbooks
-        If StrComp(wb.FullName, vbProj.Filename, vbTextCompare) = 0 Then
-            wb.Save
-            Debug.Print "  [SAVED]     " & wb.name
+    Dim Wb As Workbook
+    For Each Wb In Application.Workbooks
+        If StrComp(Wb.FullName, vbProj.Filename, vbTextCompare) = 0 Then
+            Wb.Save
+            Debug.Print "  [SAVED]     " & Wb.name
             Exit For
         End If
-    Next wb
+    Next Wb
     On Error GoTo 0
 End Sub
 
-' Ядро парсера отступов VBA и очистки временных комментариев
 Public Function FormatVBACodeText(ByVal sourceText As String, ByRef yearsArr() As String) As String
     Dim lines() As String
     lines = Split(Replace(sourceText, vbCrLf, vbLf), vbLf)
@@ -236,7 +235,6 @@ NextLine:
     End If
 End Function
 
-' Фильтр временных технологических комментариев по годам ("2026", "2027" и т.д.)
 Private Function IsTempDebugComment(ByVal trimmedLine As String, ByRef yearsArr() As String) As Boolean
     If Left$(trimmedLine, 1) <> "'" Then Exit Function
 
@@ -244,13 +242,11 @@ Private Function IsTempDebugComment(ByVal trimmedLine As String, ByRef yearsArr(
     body = Trim$(Mid$(trimmedLine, 2))
     If Len(body) = 0 Then Exit Function
 
-    ' Одиночные числовые метки вставки (' 1, ' 2)
     If Len(body) <= 2 And IsNumeric(body) Then
         IsTempDebugComment = True
         Exit Function
     End If
 
-    ' Комментарии, начинающиеся с года из списка cleanCommentYears (например, 20261117...)
     Dim yIdx As Long
     Dim yrStr As String
     On Error Resume Next
@@ -396,5 +392,85 @@ Private Sub EnsureFolderExists(ByVal folderPath As String)
     End If
     Set fso = Nothing
 End Sub
+Private Sub StripCommentsFromExportedFile(ByVal filePath As String, ByVal githubTag As String)
+    Dim ff As Integer: ff = FreeFile
+    Open filePath For Input As #ff
+    Dim lines() As String, cnt As Long: cnt = 0
+    Dim rawLine As String
+    Do While Not EOF(ff)
+        Line Input #ff, rawLine
+        ReDim Preserve lines(0 To cnt)
+        lines(cnt) = rawLine
+        cnt = cnt + 1
+    Loop
+    Close #ff
 
+    Dim outLines() As String, outCnt As Long: outCnt = 0
+    Dim prevWasBlank As Boolean: prevWasBlank = False
+    Dim i As Long, cleaned As String, trimL As String
+
+    For i = 0 To cnt - 1
+        rawLine = lines(i)
+        trimL = Trim$(rawLine)
+
+        ' Служебные заголовки файла (.cls / .bas) и метку @GITHUB_EXPORT сохраняем нетронутыми
+        If Left$(trimL, 8) = "VERSION " Or Left$(trimL, 10) = "Attribute " Or _
+           trimL = "BEGIN" Or trimL = "END" Or Left$(trimL, 6) = "MultiUse" Or _
+           InStr(1, rawLine, githubTag, vbTextCompare) > 0 Then
+            cleaned = rawLine
+        Else
+            cleaned = RemoveVbaCommentFromLine(rawLine)
+        End If
+
+        If Len(Trim$(cleaned)) = 0 Then
+
+            If Not prevWasBlank And outCnt > 0 Then
+                ReDim Preserve outLines(0 To outCnt)
+                outLines(outCnt) = ""
+                outCnt = outCnt + 1
+                prevWasBlank = True
+            End If
+        Else
+            ReDim Preserve outLines(0 To outCnt)
+            outLines(outCnt) = RTrim$(cleaned)
+            outCnt = outCnt + 1
+            prevWasBlank = False
+        End If
+    Next i
+
+    ff = FreeFile
+    Open filePath For Output As #ff
+    For i = 0 To outCnt - 1
+        Print #ff, outLines(i)
+    Next i
+    Close #ff
+End Sub
+
+Private Function RemoveVbaCommentFromLine(ByVal codeLine As String) As String
+    Dim inQuotes As Boolean: inQuotes = False
+    Dim i As Long, ch As String, nextCh As String
+
+    For i = 1 To Len(codeLine)
+        ch = Mid$(codeLine, i, 1)
+        If ch = """" Then
+            If inQuotes Then
+                nextCh = Mid$(codeLine, i + 1, 1)
+                If nextCh = """" Then
+                    i = i + 1
+                Else
+                    inQuotes = False
+                End If
+            Else
+                inQuotes = True
+            End If
+        ElseIf Not inQuotes Then
+            If ch = "'" Then
+                RemoveVbaCommentFromLine = Left$(codeLine, i - 1)
+                Exit Function
+            End If
+        End If
+    Next i
+
+    RemoveVbaCommentFromLine = codeLine
+End Function
 

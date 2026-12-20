@@ -1,8 +1,6 @@
 Attribute VB_Name = "ModuleSQLAccess"
 ' @GITHUB_EXPORT
-' НАДСТРОЙКА: WinRegPgm
-' МОДУЛЬ: ModuleSQLAccess
-' НАЗНАЧЕНИЕ: Универсальный пакетный интерпретатор скриптов .sqlaccess (аналог SQLplus для Ms Access)
+
 Option Explicit
 
 Public Sub SQLAccess(ByVal scriptPath As String, _
@@ -11,7 +9,6 @@ Public Sub SQLAccess(ByVal scriptPath As String, _
     Dim tStart As Double: tStart = Timer
     ModuleWinRegIni.InitAccDBDefaultPaths
 
-    ' Если передано только имя файла без пути — ищем в папке SQLaccess рядом с рабочей книгой/проектом
     Dim fullScriptPath As String
     fullScriptPath = ResolveScriptPath(scriptPath)
 
@@ -21,14 +18,11 @@ Public Sub SQLAccess(ByVal scriptPath As String, _
 
     LogMsg activeLogger, "[SQLACCESS] Запуск скрипта: " & fullScriptPath
 
-    ' 1. Читаем скрипт в UTF-8 / Windows-1251
     Dim rawText As String
     rawText = ReadTextFileAuto(fullScriptPath)
 
-    ' 2. Подставляем переменные путей из ModuleWinRegIni и пользовательские параметры (p1=v1;p2=v2)
     rawText = SubstituteVariables(rawText, paramList)
 
-    ' 3. Разбираем директивы (-- @DB: ... и -- @RECREATE_DB) и собираем чистые SQL-команды
     Dim targetDbPath As String
     Dim recreateDb As Boolean
     Dim sqlCommands As Collection
@@ -40,7 +34,6 @@ Public Sub SQLAccess(ByVal scriptPath As String, _
 
     EnsureParentDirExists targetDbPath
 
-    ' 4. Если указана директива @RECREATE_DB — пересоздаем чистый контейнер .accdb
     If recreateDb Then
         Dim fsoChk As Object: Set fsoChk = CreateObject("Scripting.FileSystemObject")
         If fsoChk.FileExists(targetDbPath) Then
@@ -66,10 +59,9 @@ Public Sub SQLAccess(ByVal scriptPath As String, _
         LogMsg activeLogger, "[SQLACCESS] Создан новый контейнер БД: " & targetDbPath
     End If
 
-    ' 5. Последовательно выполняем все SQL-операторы из скрипта
-    Dim cn As Object
-    Set cn = CreateObject("ADODB.Connection")
-    cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & targetDbPath & ";"
+    Dim Cn As Object
+    Set Cn = CreateObject("ADODB.Connection")
+    Cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & targetDbPath & ";"
 
     Dim cmdItem As Variant
     Dim rowsAffected As Long
@@ -78,17 +70,16 @@ Public Sub SQLAccess(ByVal scriptPath As String, _
     For Each cmdItem In sqlCommands
         stepNum = stepNum + 1
         rowsAffected = 0
-        cn.Execute CStr(cmdItem), rowsAffected
+        Cn.Execute CStr(cmdItem), rowsAffected
         LogMsg activeLogger, "[SQLACCESS OK #" & stepNum & "] Выполнено (затронуто строк: " & rowsAffected & ")"
     Next cmdItem
 
-    cn.Close
-    Set cn = Nothing
+    Cn.Close
+    Set Cn = Nothing
 
     LogMsg activeLogger, "[SQLACCESS ФИНИШ] Скрипт выполнен за " & Format$(Timer - tStart, "0.00") & " сек."
 End Sub
 
-' Разбор директив и разбиение текста на отдельные SQL-команды по разделителю ";"
 Private Function ParseSqlAccessScript(ByVal scriptText As String, _
         ByRef outDbPath As String, _
         ByRef outRecreate As Boolean) As Collection
@@ -105,7 +96,6 @@ Private Function ParseSqlAccessScript(ByVal scriptText As String, _
 
         If Len(trimLine) = 0 Then GoTo ContinueLoop
 
-        ' Проверка управляющих директив в комментариях
         If Left$(trimLine, 2) = "--" Then
             Dim directive As String
             directive = Trim$(Mid$(trimLine, 3))
@@ -117,14 +107,12 @@ Private Function ParseSqlAccessScript(ByVal scriptText As String, _
             GoTo ContinueLoop
         End If
 
-        ' Отрезаем хвостовые комментарии вне строковых литералов
         Dim cleanLine As String
         cleanLine = StripSqlComment(rawLine)
         If Len(Trim$(cleanLine)) = 0 Then GoTo ContinueLoop
 
         currentStmt = currentStmt & " " & Trim$(cleanLine)
 
-        ' Если строка заканчивается на ";" — фиксируем готовую SQL-команду
         If Right$(Trim$(currentStmt), 1) = ";" Then
             currentStmt = Left$(Trim$(currentStmt), Len(Trim$(currentStmt)) - 1)
             If Len(Trim$(currentStmt)) > 0 Then
@@ -142,7 +130,6 @@ ContinueLoop:
     Set ParseSqlAccessScript = cmds
 End Function
 
-' Подстановка путей из ModuleWinRegIni ({DWH_AccDB_*}) и пользовательских параметров (&param)
 Private Function SubstituteVariables(ByVal textIn As String, ByVal paramList As String) As String
     Dim s As String: s = textIn
 
@@ -151,6 +138,8 @@ Private Function SubstituteVariables(ByVal textIn As String, ByVal paramList As 
     s = Replace(s, "{DWH_AccDB_Vals}", NormDir(ModuleWinRegIni.DWH_AccDB_Vals), , , vbTextCompare)
     s = Replace(s, "{DWH_AccDB_KVals}", NormDir(ModuleWinRegIni.DWH_AccDB_KVals), , , vbTextCompare)
     s = Replace(s, "{DWH_AccDB_CCKVals}", NormDir(ModuleWinRegIni.DWH_AccDB_CCKVals), , , vbTextCompare)
+    s = Replace(s, "{DWH_AccDB_DWH}", NormDir(ModuleWinRegIni.DWH_AccDB_DWH), , , vbTextCompare)
+    s = Replace(s, "{DWH_AccDB_CC}", NormDir(ModuleWinRegIni.DWH_AccDB_CC), , , vbTextCompare)
 
     If Len(Trim$(paramList)) > 0 Then
         Dim pairs() As String, kv() As String, idx As Long
@@ -199,7 +188,7 @@ End Function
 Private Function ReadTextFileAuto(ByVal filePath As String) As String
     Dim stm As Object
     Set stm = CreateObject("ADODB.Stream")
-    stm.Type = 2 ' adTypeText
+    stm.Type = 2
     stm.Charset = "utf-8"
     stm.Open
     stm.LoadFromFile filePath
@@ -232,5 +221,4 @@ Private Sub LogMsg(ByRef logObj As MsgLogger, ByVal msg As String)
         Debug.Print Format$(Now, "yyyy-mm-dd hh:nn:ss") & " | " & msg
     End If
 End Sub
-
 

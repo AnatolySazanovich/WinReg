@@ -1,119 +1,53 @@
-# WinReg DWH — Windows Registry Relational Snapshot & 3D Differential Analysis (VBA / Excel)
+# WinReg DWH — Windows Registry Auditor Based on Data WareHouse
 
-*[Читать на русском (README_RU.md)](README_RU.md)*
+> **[Русская версия документации (README_RU.md)](README_RU.md)**
 
-**WinReg DWH** is a standalone relational modeling, snapshot, and 3D differential analysis engine for the Windows Registry built on **Win32 Registry API** and **Microsoft Excel (VBA / ADODB)**.
-
-The system transforms the hierarchical Windows Registry tree into a normalized relational storage model with a coordinate path vector (`LVL`, `N01..N15`, `K01..K15`), enabling you to capture point-in-time snapshots (`IPNT`) and detect any added, deleted, or modified registry keys and values between snapshots.
+**WinReg DWH** is an autonomous, zero-dependency Windows Registry auditor and relational Data Warehousing system built on **Win32 API**, **Direct Binary Hive Parsing (`regf`)**, **VBA**, **Microsoft Access (`AccDB`)**, and **Excel**.
 
 ---
 
-## Why WinReg DWH?
+## Core Concepts
 
-Standard Windows tools (`regedit.exe`, `reg export`) store registry data as flat, unstructured text files that are difficult to query, filter, or compare reliably across large trees. **WinReg DWH** bridges this gap by bringing Data Warehouse (DWH) principles directly to Windows system administration:
-
-* **Zero External Dependencies:** Runs natively on any Windows workstation with 64-bit Excel—no SQL Server, Python, or third-party agents required.
-* **SQL-Like Querying & Filtering:** Converts nested registry hives into tabular datasets (`KEYS`, `VALS`, `KVALS`), allowing instant AutoFilter, pivot analysis, and `ADODB` SQL queries.
-* **Accurate Before/After Auditing:** Ideal for tracking software installations, system updates, GPO deployments, or malware/configuration drift between two points in time (`IPNT = 1` vs `IPNT = 2`).
-* **Enterprise Mainframe-Style Reliability:** Uses a layered `INI -> API -> PGM -> JOB` architecture with buffered streaming (`ADODB Merge Join`) to handle hundreds of thousands of registry entries without memory overflow.
-
----
-
-## Key Features
-
-* **Direct Win32 Registry API Access:** Scans keys and values of all types (`REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ`, `REG_DWORD`, `REG_QWORD`, `REG_BINARY`, etc.) with safe handling of large binary objects (LOB) and protection against hangs on locked keys.
-* **Targeted & Multi-Branch Scanning (`branchList`):** Supports dumping either the entire registry (`HKCR`, `HKCU`, `HKLM`, `HKU`, `HKCC`) or a custom list of target branches in a single pass into a unified `IPNT` snapshot.
-* **Streaming Data Processing (`ADODB Merge Join`):** Joins the keys table (`KEYS`) and values table (`VALS`) into an analytical data mart (`KVALS`) via a server-side `ACE.OLEDB` cursor without exhausting RAM.
-* **3D Differential Analysis (`CCKVALS`):** Automatically classifies changes between two snapshots (`IPNT1` and `IPNT2`) using status codes:
-  * `CCK = 1` — records added or modified in snapshot 2;
-  * `CCK = 2` — records present in snapshot 1 and deleted in snapshot 2;
-  * `CCK = 3` — unchanged records across both snapshots.
-* **Batch Pipeline Execution (JCL-inspired):** Executes a sequence of `JOB` steps inside a single background Excel session via `.bat` and `cscript`.
+* **DWH (Data WareHouse):** A dedicated system for storing and managing large volumes of data consolidated from multiple sources for analytics and reporting. In WinReg DWH, the warehouse serves as an independent foundation for collecting registry snapshots (`IPNT`), enabling unlimited downstream analytical projects.
+* **CC (Collation + Comparison):** A two-stage reconciliation process—first **collating** records by structure, then **comparing** their attributes. The output table **`RG.CC`** is named after **C**ollation and **C**omparison.
+* **Why 3D Reconciliation?** Every entry is evaluated across three dimensions:
+  1. **`CCK`** — Collation of text keys (registry path and value name);
+  2. **`CCV`** — Comparison of data types and values (including 64-bit hashes of binary `BLOB`s);
+  3. **`CCN`** — Comparison of numeric keys (hierarchical coordinate classification codes `SORT_PATH`).
 
 ---
 
-## Architecture
+## Modular Architecture (v4.0)
 
-The project is organized into a multi-layer modular architecture (8 `.xlam` add-ins), isolating each layer's responsibilities:
+1. **WinReg DWH by Win32 API (`RegToDWH`):** Live registry acquisition via `advapi32.dll` (`RegOpenKeyExW`, `RegEnumKeyExW`, `RegEnumValueW`) **without freezing system operations** during traversal.
+2. **WinReg DWH by Low Level (`LLtoDWH`):** Direct binary parser for raw Windows registry hive files (`regf`, `nk`, `vk`, `lf/lh/li/ri`, `db`). Essential for **dead/unbootable (`BSOD`) systems** and offline disk forensics (~1.8 s to parse a 32 MB `SYSTEM` hive).
+3. **3D Point Reconciliation (`DWHAnalytics`):** Streaming 2-way Merge Join (`O(1)` RAM) between any two DWH snapshots, exporting differences to a compact **`RG.CC`** Excel workbook.
+4. **Hybrid Storage Routing (JCL-inspired `DD` Dictionary):** Decouples logical datasets (`PNTS`, `DWH`, `CC`) from physical backends (`EXCEL`, `ACCDB`), keeping multi-million-row `DWH` snapshots in fast local `AccDB` without client-server network overhead while delivering clean reports in `Excel`.
 
-| Layer | Add-ins | Responsibility |
+---
+
+## What's New in v4.0 (v4.0 vs v3.0)
+
+| Feature | v4.0 (New: Universal DWH & Forensics) | Replaces in v3.0 (Classic Model) |
 | :--- | :--- | :--- |
-| **Jobs (JOB)** | `WinRegJob` | Batch pipeline scenarios (`J3111`–`J3141`) and stage launchers (`J3101`–`J3103`) |
-| **Business Logic (PGM)** | `WinRegPgm`, `WinLockPgm` | Registry traversal engine (`WinRegCore`), storage driver (`ExcelDriver`), streaming analytics (`ExcelAnalytics`), DDL script interpreter (`ModuleSQLExcel`), logging (`MsgLogger`) |
-| **System API** | `WinRegAPI`, `WinLockAPI`, `WinKernelAPI` | Win32 API wrappers (`advapi32.dll`, `kernel32.dll`, `ntdll.dll`) |
-| **Configuration (INI)** | `WinRegIni`, `WinLockIni` | Global constants, storage paths, and buffering thresholds |
-
-### Relational Storage Structure (Excel Environment)
-
-1. **`TS_RG_Pnts.xlsx` (`PNTS`)** — Registry snapshot control log (`IPNT`, start/end timestamps, user, OS version, statistics).
-2. **`TS_RG_Keys.xlsx` (`KEYS`)** — Registry key hierarchy with coordinate path matrix (`LVL`, `N01..N15`, `K01..K15`).
-3. **`TS_RG_Vals.xlsx` (`VALS`)** — Registry values linked to keys (`IKEY`, `IVAL`, `NM`, `TP`, `SVL`, `VL`).
-4. **`TS_RG_KVals.xlsx` (`KVALS`)** — Denormalized analytical view combining full key paths and values.
-5. **`TS_RG_CCKVals.xlsx` (`CCKVALS`)** — Final comparison matrix between two snapshots with pre-configured AutoFilter on `CCK`.
+| **Data Schema** | **Single universal vertical table (`RG.DWH`)** + `RG.CC` mart | Multi-table horizontal (`KEYS`, `VALS`, `KVALS`, `CCKVALS`) |
+| **Nesting Depth** | **Unlimited depth** (`Nmm = 1..N`), 100% full registry tree | Capped at 15 levels (`K01..K15`) |
+| **Acquisition Engines** | **Dual engines:** Live API (`RegToDWH`) + **Low-Level Binary Hive Parser (`LLtoDWH` / `regf`)** | Live Win32 API only (`WinRegCore`) |
+| **Dead OS / BSOD Recovery** | **Supported:** parses raw `SYSTEM`/`SOFTWARE`/`NTUSER.DAT` files | Not supported (requires booted OS) |
+| **Storage Routing** | **JCL-inspired `DD` Dictionary** (`DefaultDD` / `jobDD`) for hybrid `AccDB + Excel` | Fixed single-DBMS target per job |
+| **3D Diff Algorithm** | **Streaming 2-Way Merge Join (`O(1)` RAM)** with on-the-fly diff filtering | Full-table Sort + Merge Join (`KVALS` -> `CCKVALS`) |
+| **Binary `BLOB` Handling** | **External files (`DWH_Registry_BLOBs\`)** with 64-bit content hashes (`LEN/H`) | Truncated / hex-encoded in cells |
 
 ---
 
-## Requirements & Excel Setup
+## Quick Start
 
-1. **OS & Office:** Windows 10 / 11 and **64-bit Microsoft Excel** (2016 / 2019 / 2021 / Microsoft 365).
-2. **VBA Project Object Model Access** (required once during automated build from source):
-   * Open Excel: **File -> Options -> Trust Center -> Trust Center Settings -> Macro Settings**.
-   * Check **Trust access to the VBA project object model**.
-3. **VBE Debugger Setting**:
-   * In the VBA Editor (`Alt + F11`): **Tools -> Options -> General -> Error Trapping** must be set to **`Break on Unhandled Errors`** (default).
+* **Test 1 (Live Engine across one or two PCs):** Run `Test1_On_Full_Pipeline.bat` (or step-by-step: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+* **Test 2 (Low-Level Offline Binary Hive Engine):** Run `Test2_LL_Full_Pipeline.bat` as Administrator (or place offline `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` files into `Hives\` and run `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+* **Encoding Note:** VBA source files (`.bas`/`.cls`) use **ANSI (Windows-1251)**; `.bat` scripts use **UTF-8 without BOM** (`chcp 65001`).
 
----
+> *Note: Legacy v3.0 remains available in the repository history under tag [`v3.0.0`](../../releases/tag/v3.0.0).*
 
-## One-Click Installation & Build
+## Author
 
-The project is distributed as plain-text VBA source modules (`.bas`, `.cls`), avoiding binary macro trust issues and allowing deployment on any drive:
-
-1. Copy the `WinReg` folder (containing `Src_VBA_GitHub`, `SQLExcel`, and `.vbs`/`.bat` scripts) to any drive (e.g., `D:\WinReg\` or a USB drive).
-2. Close all open Microsoft Excel windows.
-3. Double-click **`Install_WinReg.vbs`**.
-   * The script automatically builds all 8 clean `.xlam` add-ins, wires up their internal `References`, links `ADODB`, and registers `WinRegJob.xlam` in Excel.
-
----
-
-## Jobs & Pipeline Execution
-
-### Interactive 3-Stage Batch Workflow (`J3101`–`J3103`)
-
-For manual step-by-step auditing (for example, capturing a baseline, installing software or changing system settings, and then capturing the resulting state), run the three stage scripts in sequence:
-
-* **`J3101.bat` (Baseline Capture — Point 1):** Initializes/recreates the 5 empty storage workbooks (`J3111ReCreate5Tables`), scans the Windows Registry into `IPNT = 1` (`J3121RegToKeysVals1`), and builds the `KVALS` analytical mart for point 1 (`J3131KeysValsToKVals1`).
-* **`J3102.bat` (Target Capture — Point 2):** Captures the updated registry state into `IPNT = 2` (`J3122RegToKeysVals2`) and appends point 2 data to the `KVALS` mart (`J3132KeysValsToKVals2`).
-* **`J3103.bat` (Differential Comparison):** Compares snapshots `1` and `2` (`J3141KValsToCCKVals`) and generates the final change report in **`TS_RG_CCKVals.xlsx`**.
-
-### Atomic Excel Environment Jobs (`WinRegJob`)
-
-* **`J3111ReCreate5Tables`** — Creates (or recreates) the 5 empty storage workbooks (`PNTS`, `KEYS`, `VALS`, `KVALS`, `CCKVALS`).
-* **`J3112ReCreateKVals`** — Recreates only `TS_RG_KVals.xlsx` without clearing accumulated `KEYS` and `VALS` snapshots.
-* **`J3121RegToKeysVals1`** — Captures baseline registry snapshot into `IPNT = 1`.
-* **`J3122RegToKeysVals2`** — Captures target registry snapshot into `IPNT = 2`.
-* **`J3131KeysValsToKVals1`** — Builds the `KVALS` analytical mart for snapshot `1`.
-* **`J3132KeysValsToKVals2`** — Builds the `KVALS` analytical mart for snapshot `2`.
-* **`J3141KValsToCCKVals`** — Performs 3D comparison between snapshots `1` and `2` into `TS_RG_CCKVals.xlsx`.
-
-### Automated Single-Pass Execution & Customizing `branchList`
-
-* **Full Pipeline Script:** Run **`Test_Full_Pipeline_Excel.bat`** to execute the entire 6-step pipeline automatically inside a single background Excel session. You can adjust the pause duration between snapshots via `PAUSE_SEC` at the top of the `.bat` file, or run individual step `.bat` scripts (`J3111_ReCreate5Tables.bat`, `J3121_RegToKeysVals1.bat`, etc.) independently.
-* **Customizing Target Branches (`branchList`):** By default, `J3121RegToKeysVals1` and `J3122RegToKeysVals2` scan the configured registry branches. To target specific hives or subkeys (for example, auditing a specific vendor's installation path), edit the `branchList` array inside both `J3121RegToKeysVals1` and `J3122RegToKeysVals2` in `WinRegJob`:
-  ```vba
-  branchList = Array( _
-      "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", _
-      "HKCU\Software\MyVendorApp" _
-  )
-  ```
-
----
-
-## Viewing Results
-
-After `J3103.bat` (`J3141KValsToCCKVals`) completes, open **`TS_RG_CCKVals.xlsx`** (created in `DWH_Registry_Excel_CCKVals\` on the same drive):
-
-1. Use the AutoFilter dropdown in column **`CCK`**:
-   * Select **`1`** to view added and modified entries;
-   * Select **`2`** to view deleted entries;
-   * Select **`1` and `2`** to view all differences without unchanged rows (`CCK = 3`).
-2. Empty hierarchy levels are automatically hidden for clean readability.
+**Anatoly Sazanovich** — Data Engineering & Systems Architecture
