@@ -28,19 +28,27 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         End If
 
     Dim ff As Integer: ff = FreeFile
-    Open fullScriptPath For Input As #ff
+    Open fullScriptPath For Binary Access Read As #ff
+    Dim fileContent As String
+    If LOF(ff) > 0 Then
+        fileContent = Space$(LOF(ff))
+        Get #ff, 1, fileContent
+    End If
+    Close #ff
+
+    Dim allLines() As String
+    allLines = Split(Replace(fileContent, vbCrLf, vbLf), vbLf)
+
     Dim rawLines() As String, lineCnt As Long: lineCnt = 0
-    Dim curLine As String
-    Do While Not EOF(ff)
-        Line Input #ff, curLine
-        curLine = Trim$(curLine)
+    Dim curLine As String, idxL As Long
+    For idxL = LBound(allLines) To UBound(allLines)
+        curLine = Trim$(allLines(idxL))
         If Len(curLine) > 0 And Left$(curLine, 2) <> "--" And Left$(curLine, 1) <> "#" Then
             ReDim Preserve rawLines(0 To lineCnt)
             rawLines(lineCnt) = curLine
             lineCnt = lineCnt + 1
         End If
-    Loop
-    Close #ff
+    Next idxL
 
     If lineCnt = 0 Then
         Set fso = Nothing

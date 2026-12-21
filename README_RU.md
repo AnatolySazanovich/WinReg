@@ -42,11 +42,13 @@
 
 ## Быстрый старт
 
-* **Тест 1 (Онлайн-движок на одном или двух ПК):**
-  * Запустите `Test1_On_Full_Pipeline.bat` (или по шагам: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-* **Тест 2 (Низкоуровневый оффлайн-движок для бинарных кустов `SYSTEM`):**
-  * Запустите `Test2_LL_Full_Pipeline.bat` от имени Администратора (или поместите файлы `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` с неактивных дисков в папку `Hives\` и выполните `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-* **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
+1. **Требования:** Windows 10/11 (64-bit), Microsoft Excel и Access Database Engine (`ACE.OLEDB.12.0`). В Excel включите **Доверять доступ к объектной модели проектов VBA** (*Файл → Параметры → Центр управления безопасностью → Параметры макросов*).
+2. **Сборка надстроек (первый запуск):** Распакуйте архив релиза в локальную папку (например, `J:\WinReg`) и запустите `Install_WinReg.bat` для сборки `.xlam`-файлов. *(Если фоновый процесс `EXCEL.EXE` блокирует перезапись файла, предварительно запустите `KillExcel.bat`)*.
+3. **Тест 1 (Онлайн-движок на одном или двух ПК):** Запустите `Test1_On_Full_Pipeline.bat` (или по шагам: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+4. **Тест 2 (Низкоуровневый оффлайн-движок для бинарных кустов `SYSTEM`):** Запустите `Test2_LL_Full_Pipeline.bat` от имени Администратора (или поместите файлы `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` с неактивных дисков в папку `Hives\` и выполните `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+5. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
+
+
 
 > *Примечание: Архивная версия 3.0 сохранена в репозитории в виде исторического тега [`v3.0.0`](../../releases/tag/v3.0.0).*
 

@@ -39,12 +39,13 @@
 | **Binary `BLOB` Handling** | **External files (`DWH_Registry_BLOBs\`)** with 64-bit content hashes (`LEN/H`) | Truncated / hex-encoded in cells |
 
 ---
-
 ## Quick Start
 
-* **Test 1 (Live Engine across one or two PCs):** Run `Test1_On_Full_Pipeline.bat` (or step-by-step: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-* **Test 2 (Low-Level Offline Binary Hive Engine):** Run `Test2_LL_Full_Pipeline.bat` as Administrator (or place offline `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` files into `Hives\` and run `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-* **Encoding Note:** VBA source files (`.bas`/`.cls`) use **ANSI (Windows-1251)**; `.bat` scripts use **UTF-8 without BOM** (`chcp 65001`).
+1. **Requirements:** Windows 10/11 (64-bit), Microsoft Excel & Access Database Engine (`ACE.OLEDB.12.0`). Enable **Trust access to the VBA project object model** in Excel (*File → Options → Trust Center → Macro Settings*).
+2. **Build Add-ins (First Run):** Extract the release archive to a local folder (e.g., `J:\WinReg`) and run `Install_WinReg.bat` to assemble the `.xlam` add-ins. *(If a background `EXCEL.EXE` process locks a file, run `KillExcel.bat` first).*
+3. **Test 1 (Live Engine across one or two PCs):** Run `Test1_On_Full_Pipeline.bat` (or step-by-step: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+4. **Test 2 (Low-Level Offline Binary Hive Engine):** Run `Test2_LL_Full_Pipeline.bat` as Administrator (or place offline `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` files into `Hives\` and run `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+5. **Encoding Note:** VBA source files (`.bas`/`.cls`) use **ANSI (Windows-1251)**; `.bat` scripts use **UTF-8 without BOM** (`chcp 65001`).
 
 > *Note: Legacy v3.0 remains available in the repository history under tag [`v3.0.0`](../../releases/tag/v3.0.0).*
 

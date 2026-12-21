@@ -1,0 +1,4 @@
+*.bas text eol=crlf
+*.cls text eol=crlf
+*.bat text eol=crlf
+*.vbs text eol=crlf
