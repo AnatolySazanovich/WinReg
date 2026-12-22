@@ -1,0 +1,12 @@
+-- [EN] Row count and nesting depth range (Min/Max Nmm) per snapshot IPNT and record type TDWH
+-- [RU] Количество строк и диапазон глубины вложенности (Min/Max Nmm) по точкам IPNT и типам записей TDWH
+SELECT
+    IPNT,
+    TDWH,
+    COUNT(*) AS RowCnt,
+    MIN(Nmm) AS MinLvl,
+    MAX(Nmm) AS MaxLvl
+FROM DWH
+GROUP BY IPNT, TDWH
+ORDER BY IPNT, TDWH;
+

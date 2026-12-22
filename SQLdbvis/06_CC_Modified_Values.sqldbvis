@@ -1,0 +1,12 @@
+-- [EN] Matched keys/values (CCK=3) where the value or type changed between snapshots (CCV=1)
+-- [RU] Сопоставленные записи (CCK=3), у которых изменилось значение или тип между точками (CCV=1)
+SELECT
+    KEY_PATH,
+    NM,
+    TP,
+    SVL AS OldVal,
+    SVL2 AS NewVal
+FROM CC
+WHERE CCK = 3
+  AND CCV = 1
+ORDER BY KEY_PATH, NM;

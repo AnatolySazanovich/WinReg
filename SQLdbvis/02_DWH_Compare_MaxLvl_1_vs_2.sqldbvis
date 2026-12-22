@@ -1,0 +1,11 @@
+-- [EN] Compare maximum nesting depth MAX(Nmm) between IPNT=1 and IPNT=2 (e.g., ON vs LL engine on the same branch)
+-- [RU] Сравнение максимальной глубины вложенности MAX(Nmm) между IPNT=1 и IPNT=2 (например, ON и LL движки на одной ветке)
+SELECT
+    IPNT,
+    MAX(Nmm) AS MaxNmm,
+    MAX(IIF(TDWH = 4, Nmm - 3, 0)) AS MaxKeyDepth,
+    COUNT(*) AS TotalRows
+FROM DWH
+WHERE IPNT IN (1, 2)
+GROUP BY IPNT
+ORDER BY IPNT;

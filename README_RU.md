@@ -43,10 +43,32 @@
 ## Быстрый старт
 
 1. **Требования:** Windows 10/11 (64-bit), Microsoft Excel и Access Database Engine (`ACE.OLEDB.12.0`). В Excel включите **Доверять доступ к объектной модели проектов VBA** (*Файл → Параметры → Центр управления безопасностью → Параметры макросов*).
-2. **Сборка надстроек (первый запуск):** Распакуйте архив релиза в локальную папку (например, `J:\WinReg`) и запустите `Install_WinReg.bat` для сборки `.xlam`-файлов. *(Если фоновый процесс `EXCEL.EXE` блокирует перезапись файла, предварительно запустите `KillExcel.bat`)*.
-3. **Тест 1 (Онлайн-движок на одном или двух ПК):** Запустите `Test1_On_Full_Pipeline.bat` (или по шагам: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-4. **Тест 2 (Низкоуровневый оффлайн-движок для бинарных кустов `SYSTEM`):** Запустите `Test2_LL_Full_Pipeline.bat` от имени Администратора (или поместите файлы `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` с неактивных дисков в папку `Hives\` и выполните `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-5. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
+2. **Сборка надстроек (первый запуск):** Распакуйте архив релиза в локальную папку (например, `J:\WinReg-4.0.2`) и запустите `Install_WinReg.bat` для сборки `.xlam`-файлов. *(Если фоновый процесс `EXCEL.EXE` блокирует перезапись файла, предварительно запустите `KillExcel.bat`)*.
+3. **Тест 0 (Инициализация чистых хранилищ):** Запустите `Test0_Init_Pipeline.bat` (вызывает `Step0_Init_Storage.bat`), чтобы пересоздать пустые `TS_RG_Pnts.xlsx` и `TS_RG_DWH.accdb` перед новой серией снимков. Все шаги загрузки всегда дописывают точки в существующее хранилище.
+4. **Тест 1 (Онлайн-движок на одном или двух ПК):** Запустите `Test1_On_Full_Pipeline.bat` (или по шагам: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+5. **Тест 2 (Низкоуровневый оффлайн-движок для бинарных кустов `SYSTEM`):** Запустите `Test2_LL_Full_Pipeline.bat` от имени Администратора (или поместите файлы `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` с неактивных дисков в папку `Hives\` и выполните `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
+6. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
+
+
+## Аналитика на основе SQL (UCanAccess + DbVisualizer)
+
+К таблицам `TS_RG_DWH.accdb` и `TS_RG_CC.accdb` можно обращаться напрямую на языке SQL с помощью готовых запросов из папки `SQLdbvis/` (файлы с расширением `.sqldbvis`).
+
+1. **Установите бесплатную версию DbVisualizer:** Скачайте клиент со страницы [загрузки DbVisualizer](https://dbvis.com "DbVisualizer Free official download").
+2. **Скачайте JDBC-драйвер UCanAccess:** Загрузите архив со страницы [UCanAccess на SourceForge](https://sourceforge.net "UCanAccess JDBC driver official download SourceForge") (или из репозитория [UCanAccess на GitHub](https://github.com "UCanAccess JDBC driver GitHub repository")) и подключите его JAR-файлы в DbVisualizer (*Tools → Driver Manager → Create Driver*).
+3. **Создайте соединение с `TS_RG_DWH.accdb`:**
+   1. На панели **Databases** нажмите **+** (**Create Database Connection**).
+   2. В поле **Name** укажите понятное имя, например `WinReg_AccDB_DWH`.
+   3. Оставьте **Settings Format** в значении **Server Info** и выберите **Microsoft Access (UCanAccess)** в поле **Driver Type**.
+   4. В поле **Database File** укажите чистый путь к файлу **без** префикса `jdbc:ucanaccess://` (в режиме **Server Info** DbVisualizer подставляет его автоматически):
+      ```text
+      J:\DWH_Registry_AccDB_DWH\TS_RG_DWH.accdb
+      ```
+      *(Если папка хранилища находится на другом диске, замените букву `J:` на нужную; для базы сличений аналогично укажите `...\DWH_Registry_AccDB_CC\TS_RG_CC.accdb`. Для крупных баз на сотни мегабайт переключите **Settings Format** на **Database URL** и допишите `;memory=false`, чтобы драйвер не загружал весь `.accdb` в оперативную память: `jdbc:ucanaccess://J:/DWH_Registry_AccDB_DWH/TS_RG_DWH.accdb;memory=false`).*
+   5. Поля **Database Userid** и **Database Password** оставьте пустыми и нажмите **Connect**.
+4. **Выполняйте файлы `.sqldbvis`:** Откройте любой запрос из папки `SQLdbvis/` (`01_DWH_Summary_By_IPNT.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), выберите соединение `WinReg_AccDB_DWH` в списке **Database Connection** и запустите его. Оставьте включённым удаление комментариев (*Tool Properties → General → SQL Commander → Strip Comments*).
+5. **Альтернатива (Windows ODBC):** При желании можно установить 64-битный пакет [Microsoft Access Database Engine 2016 Redistributable](https://microsoft.com "Microsoft Access Database Engine 2016 Redistributable official download") и настроить DSN через `odbcad32.exe` с драйвером **Microsoft Access Driver (*.mdb, *.accdb)**.
+
 
 
 

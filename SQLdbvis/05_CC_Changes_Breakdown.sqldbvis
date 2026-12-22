@@ -1,0 +1,10 @@
+-- [EN] 3D reconciliation breakdown by text key collation (CCK), value diff (CCV), and numeric order diff (CCN)
+-- [RU] Сводка 3D-сличения по текстовому ключу (CCK), значению (CCV) и цифровому коду порядка (CCN)
+SELECT
+    CCK,
+    CCV,
+    CCN,
+    COUNT(*) AS DiffCnt
+FROM CC
+GROUP BY CCK, CCV, CCN
+ORDER BY CCK, CCV, CCN;

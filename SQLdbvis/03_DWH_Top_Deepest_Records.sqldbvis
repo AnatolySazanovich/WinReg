@@ -1,0 +1,11 @@
+-- [EN] Top 50 deepest registry entries ordered by nesting depth Nmm
+-- [RU] Топ-50 самых глубоких записей реестра по уровню вложенности Nmm
+SELECT TOP 50
+    IPNT,
+    IDWH,
+    TDWH,
+    Nmm,
+    Kmm
+FROM DWH
+ORDER BY Nmm DESC, IDWH ASC;
+

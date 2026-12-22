@@ -1,0 +1,11 @@
+-- [EN] Sample external BLOB references with file paths, byte length LEN, and 64-bit hash H
+-- [RU] Выборка ссылок на внешние BLOB-файлы с путями, длиной в байтах LEN и 64-битным хэшем H
+SELECT TOP 50
+    IPNT,
+    IDWH,
+    Nmm,
+    Kmm
+FROM DWH
+WHERE TDWH = 4
+  AND Kmm LIKE 'BLOB:%'
+ORDER BY IDWH ASC;

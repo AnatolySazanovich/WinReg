@@ -504,27 +504,30 @@ Private Function SaveTextBlob(ByVal seqId As Long, ByVal longText As String) As 
     bArr = StrConv(longText, vbFromUnicode)
     SaveTextBlob = "BLOB:" & relPath & "|" & ComputeBytesSignature(bArr)
 End Function
-
 Private Function ComputeBytesSignature(ByRef bArr() As Byte) As String
     Dim lb As Long, ub As Long
     On Error GoTo EmptyArr
-    lb = LBound(bArr): ub = UBound(bArr)
+    lb = LBound(bArr)
+    ub = UBound(bArr)
+    On Error GoTo 0
     If ub < lb Then GoTo EmptyArr
 
     Dim byteLen As Long: byteLen = ub - lb + 1
     Dim h1 As Long, h2 As Long, i As Long, bVal As Long
-    h1 = &H811C9DC5
-    h2 = &H1B873593
+    h1 = &H11C9DC5
+    h2 = &H1B87359
 
     For i = lb To ub
         bVal = CLng(bArr(i))
-        h1 = ((h1 Xor bVal) And &H7FFFFFFF) * 33& + (bVal And 15&)
+        h1 = ((h1 Xor bVal) And &H1FFFFFF) * 33& + (bVal And 15&)
         h1 = h1 And &H7FFFFFFF
-        h2 = ((h2 Xor (bVal * 17&)) And &H7FFFFFFF) * 131& + i
+        h2 = ((h2 Xor (bVal * 17&)) And &H7FFFFF) * 131& + (i And &HFFFF&)
         h2 = h2 And &H7FFFFFFF
     Next i
 
-    ComputeBytesSignature = "LEN=" & CStr(byteLen) & "|H=" & Right$("00000000" & Hex$(h1), 8) & Right$("00000000" & Hex$(h2), 8)
+    ComputeBytesSignature = "LEN=" & CStr(byteLen) & "|H=" _
+        & Right$("00000000" & Hex$(h1), 8) _
+        & Right$("00000000" & Hex$(h2), 8)
     Exit Function
 
 EmptyArr:

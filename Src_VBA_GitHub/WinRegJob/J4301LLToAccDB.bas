@@ -6,16 +6,10 @@ Option Explicit
 Public Sub J4301LLToAccDB( _
     Optional ByVal ipntStr As String = "1", _
     Optional ByVal hivePath As String = "", _
-    Optional ByVal mountRoot As String = "HKLM\SYSTEM", _
-    Optional ByVal modeStr As String = "APPEND")
+    Optional ByVal mountRoot As String = "HKLM\SYSTEM")
 
     On Error Resume Next: Reset: On Error GoTo 0
     On Error GoTo Err_Job
-
-    If UCase$(Trim$(modeStr)) = "RECREATE" Then
-        Call WinRegPgm.ModuleSQLExcel.SQLExcel("ReCreate_RG_Pnts.SQLExcel")
-        Call WinRegPgm.ModuleSQLAccess.SQLAccess("ReCreate_RG_DWH.SQLaccess")
-    End If
 
     Dim dd As Object: Set dd = CreateObject("Scripting.Dictionary")
     dd("PNTS") = "EXCEL"
