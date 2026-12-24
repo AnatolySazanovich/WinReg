@@ -1,0 +1,12 @@
+-- [EN] Top 20 most duplicated CAS BLOB payloads inside snapshot IPNT=1
+-- [RU] Топ-20 самых частых дубликатов CAS BLOB внутри снимка IPNT=1
+SELECT TOP 20
+    Kmm AS CasBlobRef,
+    COUNT(*) AS RefCnt
+FROM DWH
+WHERE IPNT = 1
+  AND TDWH = 4
+  AND Kmm LIKE 'BLOB:%'
+GROUP BY Kmm
+HAVING COUNT(*) > 1
+ORDER BY COUNT(*) DESC;

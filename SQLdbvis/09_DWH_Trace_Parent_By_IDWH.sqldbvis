@@ -1,0 +1,15 @@
+-- [EN] Fast lookup of the 25 nearest preceding registry keys (TDWH=1) within a 5000-row window before target IDWH.
+-- [EN] To inspect another row, replace both occurrences of 181582 with the target IDWH (and adjust IPNT = 1 for another snapshot).
+-- [EN] If a large key has more than 5000 value rows and returns empty, widen the 5000 window (e.g., to 20000).
+-- [RU] Быстрый поиск 25 ближайших предшествующих разделов (TDWH=1) в окне 5000 строк до заданного IDWH.
+-- [RU] Для проверки другой позиции замените оба вхождения 181582 на нужный IDWH (и IPNT = 1 при анализе другого снимка).
+-- [RU] Если в крупном разделе больше 5 000 строк параметров и результат окажется пустым, увеличьте ширину окна 5000 (например, до 20000).
+SELECT TOP 25
+    IDWH,
+    Nmm,
+    Kmm
+FROM DWH
+WHERE IPNT = 1
+  AND TDWH = 1
+  AND IDWH BETWEEN 181582 - 5000 AND 181582
+ORDER BY IDWH DESC;
