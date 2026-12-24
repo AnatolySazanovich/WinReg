@@ -15,7 +15,8 @@ Public Sub J4300OnToAccDB( _
     dd("DWH") = "ACCDB"
 
     Call WinRegPgm.WinRegDWHCore.RegToDWH(CLng(Val(ipntStr)), , dd, titleStr)
-    Exit Sub
+    Call J4304VerifyIntegrity.J4304VerifyIntegrity(ipntStr, "1")
+        Exit Sub
 Err_Job:
     Debug.Print "[JOB CRIT] J4300OnToAccDB failed: " & Err.Number & " - " & Err.Description
     Reset

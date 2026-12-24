@@ -1,0 +1,12 @@
+﻿-- [EN] Breakdown of TDWH=4 payloads per IPNT: inline HEX:, external BLOB:, and other scalar values
+-- [RU] Соотношение значений TDWH=4 по точкам IPNT: инлайн HEX:, внешние BLOB: и остальные значения
+SELECT
+    IPNT,
+    COUNT(*) AS TotalValues,
+    SUM(IIF(Kmm LIKE 'HEX:%', 1, 0)) AS InlineHexCnt,
+    SUM(IIF(Kmm LIKE 'BLOB:%', 1, 0)) AS ExternalBlobCnt,
+    SUM(IIF(Kmm LIKE 'HEX:%' OR Kmm LIKE 'BLOB:%', 0, 1)) AS ScalarCnt
+FROM DWH
+WHERE TDWH = 4
+GROUP BY IPNT
+ORDER BY IPNT ASC;

@@ -38,6 +38,17 @@
 | **Алгоритм 3D-сличения** | **Потоковый 2-сторонний Merge Join (`O(1)` ОЗУ)** с фильтрацией расхождений | Сортировка и слияние таблиц (`KVALS` → `CCKVALS`) |
 | **Работа с бинарными `BLOB`** | **Выгрузка в файлы (`DWH_Registry_BLOBs\`)** с 64-битной сигнатурой содержимого (`LEN/H`) | Усечение или HEX-строка в ячейке |
 
+## Что нового в v4.1.0 (Контроль целостности SHA-256, дедупликация CAS и инлайн `HEX:`)
+
+* **Инлайн-хранение мелких бинарных значений (`HEX:`):** бинарные параметры размером до `64` байт включительно (`INLINE_BIN_MAX_BYTES = 64`, не длиннее `132` символов вместе с префиксом `HEX:`) записываются напрямую в `DWH.Kmm` без создания отдельных файлов на диске.
+* **Дедуплицированное хранилище BLOB (`DWH_Registry_BLOBs\CAS\`):** бинарные значения свыше `64` байт (`.bin`) и строки свыше `2 000` байт в UTF-8 (`.txt`) сохраняются однократно под именем `CAS\<SHA256>.bin` / `CAS\<SHA256>.txt` (`BLOB:CAS\<SHA256>.bin|LEN=<байт>|H=<64hex>`). На двух снимках куста `HKLM\SYSTEM` (`12 854` внешние ссылки `BLOB:`) на диске остаётся всего **`1 871` уникальный файл (`1 904 386` байт)** вместо прежних `18 928` файлов на каждый снимок.
+* **Расширенная схема `PNTS` (17 колонок) и двухуровневый аудит `SHA-256`:** в `PNTS` добавлены `MAXLVL`, `SizeS`, `SizeT`, `CRCS` (пломба источника), `CRCT` (подтверждённая пломба цели), `SRC` и `TGT` (в `SQLaccess\ReCreate_RG_Pnts.SQLaccess` также задан `CREATE UNIQUE INDEX UX_PNTS_IPNT ON PNTS (IPNT)`). Модуль `DWHIntegrityAudit.bas` (вызывается через `J4304VerifyIntegrity`) сворачивает строки `TDWH|Nmm|Kmm` (`ORDER BY IDWH ASC`) пачками по `50 000` строк и проверяет наличие, размер и `SHA-256` файлов в `CAS\` перед построением отчётов.
+* **Раздельные задания 3D-сличения и аудита:**
+  * `J4302FullCCToAccDB` — проверяет целостность обеих точек (`writeCrctStr = "0"`) и сохраняет полную таблицу `CC` в `TS_RG_CC.accdb`.
+  * `J4303DiffCCToExcel` — проверяет целостность обеих точек (`writeCrctStr = "0"`) и выгружает в `TS_RG_CC.xlsx` только расхождения.
+  * `J4304VerifyIntegrity` — первичная приёмка после загрузки (`writeCrctStr = "1"`, фиксирует `CRCT`) и регламентная ревизия перед отчётами (`writeCrctStr = "0"`, не перезаписывает `CRCT` при нарушении).
+* **Пакет SQL-аналитики (`SQLdbvis/`):** расширен до восьми запросов (`00_DWH_TDWH_Breakdown.sqldbvis` – `07_DWH_Inline_HEX_vs_BLOB.sqldbvis`, в кодировке UTF-8 с BOM).
+
 ---
 
 ## Быстрый старт
@@ -47,7 +58,8 @@
 3. **Тест 0 (Инициализация чистых хранилищ):** Запустите `Test0_Init_Pipeline.bat` (вызывает `Step0_Init_Storage.bat`), чтобы пересоздать пустые `TS_RG_Pnts.xlsx` и `TS_RG_DWH.accdb` перед новой серией снимков. Все шаги загрузки всегда дописывают точки в существующее хранилище.
 4. **Тест 1 (Онлайн-движок на одном или двух ПК):** Запустите `Test1_On_Full_Pipeline.bat` (или по шагам: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
 5. **Тест 2 (Низкоуровневый оффлайн-движок для бинарных кустов `SYSTEM`):** Запустите `Test2_LL_Full_Pipeline.bat` от имени Администратора (или поместите файлы `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` с неактивных дисков в папку `Hives\` и выполните `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-6. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
+6. **Тест 3 (Полная таблица `CC` в `AccDB` для SQL-аналитики):** После загрузки точек `IPNT=1` и `IPNT=2` (через `Тест 1` или `Тест 2`) запустите `Test3_FullCC_ToAccDB_Pipeline.bat` (вызывает `Step3_Compare_1_vs_2_ToAccDB.bat` → `J4302FullCCToAccDB`). Скрипт проверяет целостность обеих точек (`CRCS = CRCT` и файлы в `CAS\`) и сохраняет таблицу `CC` в полном объёме в `TS_RG_CC.accdb` для запросов `05_CC_Changes_Breakdown.sqldbvis` и `06_CC_Modified_Values.sqldbvis` в DbVisualizer.
+7. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
 
 
 ## Аналитика на основе SQL (UCanAccess + DbVisualizer)
@@ -66,10 +78,28 @@
       ```
       *(Если папка хранилища находится на другом диске, замените букву `J:` на нужную; для базы сличений аналогично укажите `...\DWH_Registry_AccDB_CC\TS_RG_CC.accdb`. Для крупных баз на сотни мегабайт переключите **Settings Format** на **Database URL** и допишите `;memory=false`, чтобы драйвер не загружал весь `.accdb` в оперативную память: `jdbc:ucanaccess://J:/DWH_Registry_AccDB_DWH/TS_RG_DWH.accdb;memory=false`).*
    5. Поля **Database Userid** и **Database Password** оставьте пустыми и нажмите **Connect**.
-4. **Выполняйте файлы `.sqldbvis`:** Откройте любой запрос из папки `SQLdbvis/` (`01_DWH_Summary_By_IPNT.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), выберите соединение `WinReg_AccDB_DWH` в списке **Database Connection** и запустите его. Оставьте включённым удаление комментариев (*Tool Properties → General → SQL Commander → Strip Comments*).
+4. **Выполняйте файлы `.sqldbvis`:** Откройте любой запрос из папки `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), выберите соединение `WinReg_AccDB_DWH` в списке **Database Connection** и запустите его. Оставьте включённым удаление комментариев (*Tool Properties → General → SQL Commander → Strip Comments*).
+
 5. **Альтернатива (Windows ODBC):** При желании можно установить 64-битный пакет [Microsoft Access Database Engine 2016 Redistributable](https://microsoft.com "Microsoft Access Database Engine 2016 Redistributable official download") и настроить DSN через `odbcad32.exe` с драйвером **Microsoft Access Driver (*.mdb, *.accdb)**.
 
+## Структура таблицы `DWH` и расшифровка кодов `TDWH`
 
+Все снимки хранятся в единой вертикальной таблице `DWH`, где дерево реестра разворачивается в упорядоченный поток строк внутри точки `IPNT`:
+
+| Колонка | Тип | Назначение |
+| :--- | :--- | :--- |
+| `IPNT` | `LONG` | Идентификатор контрольной точки (снимка) |
+| `IDWH` | `LONG` | Порядковый номер строки внутри точки `IPNT` |
+| `TDWH` | `INTEGER` | Код типа записи (`1`..`4`, см. ниже) |
+| `Nmm` | `INTEGER` | Вертикальная координата глубины в дереве (`1..N`, без лимита 15 уровней) |
+| `Kmm` | `MEMO / TEXT` | Содержимое записи (имя раздела, имя параметра, тип, значение или ссылка `BLOB:...`) |
+
+| `TDWH` | Расшифровка |
+| :---: | :--- |
+| **`1`** | Раздел реестра (подключ на глубине `Nmm`) |
+| **`2`** | Имя параметра, относящегося к текущему разделу |
+| **`3`** | Тип данных параметра (`REG_SZ`, `REG_DWORD`, `REG_BINARY` и др.) |
+| **`4`** | Значение параметра или ссылка на внешний файл `BLOB:<relPath>\|LEN=<байт>\|H=<16hex>` |
 
 
 > *Примечание: Архивная версия 3.0 сохранена в репозитории в виде исторического тега [`v3.0.0`](../../releases/tag/v3.0.0).*

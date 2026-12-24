@@ -1,0 +1,18 @@
+﻿-- [EN] Row count breakdown by record type code TDWH (1..4 core rows, 50+ skip/truncation markers)
+-- [RU] Количество строк по кодам TDWH (1..4 основные записи, 50+ маркеры пропуска или обрыва)
+SELECT
+    TDWH,
+    IIF(TDWH = 1, 'Registry Key (Subkey)',
+      IIF(TDWH = 2, 'Value Name',
+        IIF(TDWH = 3, 'Value Data Type',
+          IIF(TDWH = 4, 'Value Payload / BLOB Ref',
+            IIF(TDWH >= 50, 'Skip / Truncation (5m code)', 'Unknown'))))) AS Type_EN,
+    IIF(TDWH = 1, 'Классический подключ',
+      IIF(TDWH = 2, 'Переменная (имя параметра)',
+        IIF(TDWH = 3, 'Тип данных',
+          IIF(TDWH = 4, 'Значение / ссылка на BLOB',
+            IIF(TDWH >= 50, 'Пропуск / обрыв (код 5m)', 'Неизвестный код'))))) AS Type_RU,
+    COUNT(*) AS RowCnt
+FROM DWH
+GROUP BY TDWH
+ORDER BY TDWH ASC, COUNT(*) DESC;

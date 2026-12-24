@@ -49,6 +49,21 @@ Private m_Prof As WinKernelAPI.PerfProfiler
 Private Const P_FLUSH_EXCEL As Long = 1
 Private Const P_FLUSH_ACCDB As Long = 2
 Private Const P_SAVE_BLOB As Long = 3
+Private Const INLINE_BIN_MAX_BYTES As Long = 64
+
+Private Const CRC_BATCH_SIZE As Long = 50000
+
+Private Const INLINE_TEXT_MAX_BYTES As Long = 2000
+
+Private m_MaxLvl As Long
+Private m_SizeS As Double
+Private m_SizeT As Double
+Private m_SrcDesc As String
+Private m_TgtDesc As String
+
+Private m_CrcLines() As String
+Private m_CrcLineIdx As Long
+Private m_CrcChunkHashes As String
 
 Public Property Get CurrentIDWH() As Long
     CurrentIDWH = m_Idwh
@@ -168,7 +183,6 @@ Public Sub WriteSkip(ByVal lvl As Long, ByVal skipCode As Long, ByVal reasonText
     m_CntSkips = m_CntSkips + 1
     AppendDwhRow skipCode, lvl, reasonText
 End Sub
-
 Private Sub AppendDwhRow(ByVal tdwh As Long, ByVal nmm As Long, ByVal kmm As String)
     m_Idwh = m_Idwh + 1
     m_BufIdx = m_BufIdx + 1
@@ -189,10 +203,13 @@ Private Sub AppendDwhRow(ByVal tdwh As Long, ByVal nmm As Long, ByVal kmm As Str
         m_Buf(m_BufIdx, 5) = kmm
     End If
 
+    AccumulateDwhRow tdwh, nmm, kmm
+
     If m_BufIdx >= m_BufSize Then
         FlushBuffer
     End If
 End Sub
+
 Public Sub FlushBuffer()
     If m_BufIdx <= 0 Then Exit Sub
     m_BatchNum = m_BatchNum + 1
@@ -377,16 +394,39 @@ Private Sub RegisterPointInPnts(ByVal customTitle As String)
     ElseIf m_PntsDbms = "ACCDB" Then
         Dim Cn As Object: Set Cn = CreateObject("ADODB.Connection")
         Cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & m_PntsPath & ";"
-        Dim Rs As Object: Set Rs = Cn.Execute("SELECT COUNT(*) FROM PNTS WHERE IPNT=" & m_Ipnt)
-        If CLng(Rs.Fields(0).value) > 0 Then
-            Rs.Close: Cn.Close
+        Dim rs As Object: Set rs = Cn.Execute("SELECT COUNT(*) FROM PNTS WHERE IPNT=" & m_Ipnt)
+        If CLng(rs.Fields(0).value) > 0 Then
+            rs.Close: Cn.Close
             Err.Raise vbObjectError + 701, "DWHDriver.RegisterPointInPnts", _
                 "[WRG-DWH-002] " & LMsg("Snapshot IPNT=" & m_Ipnt & " already exists in PNTS.", "Точка IPNT=" & m_Ipnt & " уже существует в PNTS.")
         End If
-        Rs.Close
+        rs.Close
         Cn.Execute "INSERT INTO PNTS (IPNT, RCLOAD, TSTART) VALUES (" & m_Ipnt & ", 99, Now())"
         Cn.Close
     End If
+
+    Dim srcDesc As String
+    If Len(Trim$(customTitle)) > 0 Then
+        srcDesc = Trim$(customTitle)
+    Else
+        srcDesc = "IPNT=" & CStr(m_Ipnt)
+    End If
+
+    Dim tgtDesc As String
+    tgtDesc = "DWH=" & m_DwhDbms & ";PNTS=" & m_PntsDbms
+
+    Dim initSrcBytes As Double: initSrcBytes = 0#
+    If Left$(srcDesc, 8) = "LL Hive:" Then
+        Dim hiveFile As String
+        hiveFile = Trim$(Mid$(srcDesc, 9))
+        If Len(hiveFile) > 0 Then
+            On Error Resume Next
+            initSrcBytes = CDbl(FileLen(hiveFile))
+            On Error GoTo 0
+        End If
+    End If
+
+    InitIntegrityTracker srcDesc, tgtDesc, initSrcBytes
 End Sub
 
 Private Sub FinalizePointInPnts(ByVal rcLoad As Long)
@@ -396,15 +436,27 @@ Private Sub FinalizePointInPnts(ByVal rcLoad As Long)
         Dim wsP As Worksheet: Set wsP = wbP.Worksheets(1)
         Dim lastR As Long: lastR = wsP.Cells(wsP.Rows.Count, 1).End(xlUp).Row
         Dim r As Long
+        Dim crcS As String
+
         For r = lastR To 2 Step -1
             If CLng(val(wsP.Cells(r, 1).value)) = m_Ipnt Then
+                crcS = FinalizeSourceCrc()
+
                 SetPntsFieldByHeader wsP, r, "RCLOAD", rcLoad
                 SetPntsFieldByHeader wsP, r, "TEND", Now
                 SetPntsFieldByHeader wsP, r, "NKEYS", m_CntKeys
                 SetPntsFieldByHeader wsP, r, "NVALS", m_CntVals
+                SetPntsFieldByHeader wsP, r, "MAXLVL", m_MaxLvl
+                SetPntsFieldByHeader wsP, r, "SizeS", m_SizeS
+                SetPntsFieldByHeader wsP, r, "SizeT", m_SizeT
+                SetPntsFieldByHeader wsP, r, "CRCS", crcS
+                SetPntsFieldByHeader wsP, r, "CRCT", ""
+                SetPntsFieldByHeader wsP, r, "SRC", m_SrcDesc
+                SetPntsFieldByHeader wsP, r, "TGT", m_TgtDesc
                 Exit For
             End If
         Next r
+
         wbP.Save
         wbP.Close False
     ElseIf m_PntsDbms = "ACCDB" Then
@@ -460,77 +512,231 @@ End Function
 Private Sub LogInfo(ByVal msg As String)
     If Not m_Logger Is Nothing Then m_Logger.WriteLog msg
 End Sub
-Private Function SaveBinaryBlob(ByVal seqId As Long, ByRef rawBytes As Variant) As String
-    EnsureBlobFolder
-    m_CntBlobs = m_CntBlobs + 1
-
-    Dim relPath As String: relPath = m_BlobSubFolder & "\" & CStr(seqId) & ".bin"
-    Dim fullPath As String: fullPath = m_BlobBaseDir & relPath
+Private Function SaveBinaryBlob( _
+    ByVal seqId As Long, _
+    ByRef rawBytes As Variant) As String
 
     Dim bArr() As Byte
+    Dim lb As Long, ub As Long, byteLen As Long
+
+    On Error GoTo EmptyBin
     bArr = rawBytes
-
-    Dim ff As Integer: ff = FreeFile
-
-    If Not m_Prof Is Nothing Then m_Prof.StartOp P_SAVE_BLOB
-
-    Open fullPath For Binary Access Write As #ff
-    Put #ff, , bArr
-    Close #ff
-
-    m_Prof.EndOp P_SAVE_BLOB
-
-    SaveBinaryBlob = "BLOB:" & relPath & "|" & ComputeBytesSignature(bArr)
-End Function
-
-Private Function SaveTextBlob(ByVal seqId As Long, ByVal longText As String) As String
-    EnsureBlobFolder
-    m_CntBlobs = m_CntBlobs + 1
-
-    Dim relPath As String: relPath = m_BlobSubFolder & "\" & CStr(seqId) & ".txt"
-    Dim fullPath As String: fullPath = m_BlobBaseDir & relPath
-
-    Dim ff As Integer: ff = FreeFile
-
-    If Not m_Prof Is Nothing Then m_Prof.StartOp P_SAVE_BLOB
-
-    Open fullPath For Output As #ff
-    Print #ff, longText;
-    Close #ff
-
-    m_Prof.EndOp P_SAVE_BLOB
-
-    Dim bArr() As Byte
-    bArr = StrConv(longText, vbFromUnicode)
-    SaveTextBlob = "BLOB:" & relPath & "|" & ComputeBytesSignature(bArr)
-End Function
-Private Function ComputeBytesSignature(ByRef bArr() As Byte) As String
-    Dim lb As Long, ub As Long
-    On Error GoTo EmptyArr
     lb = LBound(bArr)
     ub = UBound(bArr)
     On Error GoTo 0
-    If ub < lb Then GoTo EmptyArr
 
-    Dim byteLen As Long: byteLen = ub - lb + 1
-    Dim h1 As Long, h2 As Long, i As Long, bVal As Long
-    h1 = &H11C9DC5
-    h2 = &H1B87359
+    If ub < lb Then GoTo EmptyBin
+    byteLen = ub - lb + 1
 
-    For i = lb To ub
-        bVal = CLng(bArr(i))
-        h1 = ((h1 Xor bVal) And &H1FFFFFF) * 33& + (bVal And 15&)
-        h1 = h1 And &H7FFFFFFF
-        h2 = ((h2 Xor (bVal * 17&)) And &H7FFFFF) * 131& + (i And &HFFFF&)
-        h2 = h2 And &H7FFFFFFF
-    Next i
+    If byteLen <= INLINE_BIN_MAX_BYTES Then
+        SaveBinaryBlob = "HEX:" & BytesToHex(bArr, lb, ub)
+        Exit Function
+    End If
 
-    ComputeBytesSignature = "LEN=" & CStr(byteLen) & "|H=" _
-        & Right$("00000000" & Hex$(h1), 8) _
-        & Right$("00000000" & Hex$(h2), 8)
+    Dim shaHex As String
+    shaHex = Sha256Bytes(bArr)
+
+    EnsureCasFolder
+    Dim relPath As String
+    relPath = "CAS\" & shaHex & ".bin"
+    Dim fullPath As String
+    fullPath = m_BlobBaseDir & relPath
+
+    If Len(Dir$(fullPath, vbNormal)) = 0 Then
+        m_CntBlobs = m_CntBlobs + 1
+        Dim ff As Integer: ff = FreeFile
+        If Not m_Prof Is Nothing Then m_Prof.StartOp P_SAVE_BLOB
+
+        Open fullPath For Binary Access Write As #ff
+        Put #ff, , bArr
+        Close #ff
+
+        If Not m_Prof Is Nothing Then m_Prof.EndOp P_SAVE_BLOB
+    End If
+
+    SaveBinaryBlob = "BLOB:" & relPath _
+        & "|LEN=" & CStr(byteLen) & "|H=" & shaHex
     Exit Function
 
-EmptyArr:
-    ComputeBytesSignature = "LEN=0|H=0000000000000000"
+EmptyBin:
+    SaveBinaryBlob = "HEX:"
+End Function
+
+Private Sub EnsureCasFolder()
+    Dim casDir As String
+    casDir = m_BlobBaseDir & "CAS"
+    If Len(Dir$(m_BlobBaseDir, vbDirectory)) = 0 Then MkDir m_BlobBaseDir
+    If Len(Dir$(casDir, vbDirectory)) = 0 Then MkDir casDir
+End Sub
+
+Private Function BytesToHex( _
+    ByRef bArr() As Byte, _
+    ByVal lb As Long, _
+    ByVal ub As Long) As String
+
+    Dim byteLen As Long: byteLen = ub - lb + 1
+    Dim outStr As String: outStr = Space$(byteLen * 2)
+    Dim hexTbl As String: hexTbl = "0123456789ABCDEF"
+    Dim i As Long, pos As Long, v As Long
+
+    pos = 1
+    For i = lb To ub
+        v = CLng(bArr(i))
+        Mid$(outStr, pos, 1) = Mid$(hexTbl, (v \ 16) + 1, 1)
+        Mid$(outStr, pos + 1, 1) = Mid$(hexTbl, (v And 15) + 1, 1)
+        pos = pos + 2
+    Next i
+
+    BytesToHex = outStr
+End Function
+
+Private Function SaveTextBlob( _
+    ByVal seqId As Long, _
+    ByVal longText As String) As String
+
+    Dim bArr() As Byte
+    bArr = StringToUtf8Bytes(longText)
+
+    Dim lb As Long, ub As Long, byteLen As Long
+    On Error GoTo EmptyTxt
+    lb = LBound(bArr)
+    ub = UBound(bArr)
+    On Error GoTo 0
+
+    If ub < lb Then GoTo EmptyTxt
+    byteLen = ub - lb + 1
+
+    If byteLen <= INLINE_TEXT_MAX_BYTES Then
+        SaveTextBlob = longText
+        Exit Function
+    End If
+
+    Dim shaHex As String
+    shaHex = Sha256Bytes(bArr)
+
+    EnsureCasFolder
+    Dim relPath As String
+    relPath = "CAS\" & shaHex & ".txt"
+    Dim fullPath As String
+    fullPath = m_BlobBaseDir & relPath
+
+    If Len(Dir$(fullPath, vbNormal)) = 0 Then
+        m_CntBlobs = m_CntBlobs + 1
+        Dim ff As Integer: ff = FreeFile
+        If Not m_Prof Is Nothing Then m_Prof.StartOp P_SAVE_BLOB
+
+        Open fullPath For Binary Access Write As #ff
+        Put #ff, , bArr
+        Close #ff
+
+        If Not m_Prof Is Nothing Then m_Prof.EndOp P_SAVE_BLOB
+    End If
+
+    SaveTextBlob = "BLOB:" & relPath _
+        & "|LEN=" & CStr(byteLen) & "|H=" & shaHex
+    Exit Function
+
+EmptyTxt:
+    SaveTextBlob = ""
+End Function
+
+Private Function StringToUtf8Bytes(ByVal text As String) As Byte()
+    Dim emptyArr() As Byte
+    If Len(text) = 0 Then
+        StringToUtf8Bytes = emptyArr
+        Exit Function
+    End If
+
+    Dim stm As Object
+    Set stm = CreateObject("ADODB.Stream")
+    stm.Type = 2
+    stm.Charset = "utf-8"
+    stm.Open
+    stm.WriteText text
+    stm.Position = 0
+    stm.Type = 1
+
+    If stm.Size > 3 Then
+        stm.Position = 3
+        StringToUtf8Bytes = stm.Read
+    Else
+        StringToUtf8Bytes = emptyArr
+    End If
+
+    stm.Close
+    Set stm = Nothing
+End Function
+Public Sub InitIntegrityTracker( _
+    ByVal srcDesc As String, _
+    ByVal tgtDesc As String, _
+    Optional ByVal initialSourceBytes As Double = 0#)
+
+    m_MaxLvl = 0
+    m_SizeS = initialSourceBytes
+    m_SizeT = 0#
+    m_SrcDesc = Left$(srcDesc, 255)
+    m_TgtDesc = Left$(tgtDesc, 64)
+
+    ReDim m_CrcLines(0 To CRC_BATCH_SIZE - 1)
+    m_CrcLineIdx = 0
+    m_CrcChunkHashes = ""
+End Sub
+
+Public Sub AddSourceBytes(ByVal byteCount As Double)
+    If byteCount > 0# Then m_SizeS = m_SizeS + byteCount
+End Sub
+
+Public Sub AccumulateDwhRow( _
+    ByVal tdwh As Long, _
+    ByVal nmm As Long, _
+    ByVal kmm As String)
+
+    If nmm > m_MaxLvl Then m_MaxLvl = nmm
+
+    m_SizeT = m_SizeT + CDbl(Len(kmm))
+    If tdwh = 4 And Left$(kmm, 5) = "BLOB:" Then
+        m_SizeT = m_SizeT + ExtractBlobLen(kmm)
+    End If
+
+    m_CrcLines(m_CrcLineIdx) = CStr(tdwh) & "|" & CStr(nmm) & "|" & kmm
+    m_CrcLineIdx = m_CrcLineIdx + 1
+
+    If m_CrcLineIdx >= CRC_BATCH_SIZE Then
+        FlushCrcChunk
+    End If
+End Sub
+
+Private Sub FlushCrcChunk()
+    If m_CrcLineIdx <= 0 Then Exit Sub
+
+    If m_CrcLineIdx < CRC_BATCH_SIZE Then
+        ReDim Preserve m_CrcLines(0 To m_CrcLineIdx - 1)
+    End If
+
+    Dim h As String
+    h = Sha256Utf8String(Join(m_CrcLines, vbLf))
+    If Len(m_CrcChunkHashes) = 0 Then
+        m_CrcChunkHashes = h
+    Else
+        m_CrcChunkHashes = m_CrcChunkHashes & vbLf & h
+    End If
+
+    ReDim m_CrcLines(0 To CRC_BATCH_SIZE - 1)
+    m_CrcLineIdx = 0
+End Sub
+
+Public Function FinalizeSourceCrc() As String
+    FlushCrcChunk
+    FinalizeSourceCrc = Sha256Utf8String(m_CrcChunkHashes)
+End Function
+
+Private Function ExtractBlobLen(ByVal kmm As String) As Double
+    Dim p1 As Long, p2 As Long
+    p1 = InStr(1, kmm, "|LEN=", vbTextCompare)
+    If p1 = 0 Then Exit Function
+    p1 = p1 + 5
+    p2 = InStr(p1, kmm, "|")
+    If p2 = 0 Then p2 = Len(kmm) + 1
+    ExtractBlobLen = val(Mid$(kmm, p1, p2 - p1))
 End Function
 

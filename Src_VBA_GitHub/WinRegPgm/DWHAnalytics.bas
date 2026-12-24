@@ -7,8 +7,8 @@ Private Type TDwhStreamCursor
     ipnt As Long
     Dbms As String
     Cn As Object
-    Rs As Object
-    Wb As Workbook
+    rs As Object
+    wb As Workbook
     WsIdx As Long
     DataArr As Variant
     RowIdx As Long
@@ -181,22 +181,22 @@ Private Sub OpenDwhCursor(ByRef cur As TDwhStreamCursor, ByVal ipnt As Long, ByV
     Dim customPath As String: customPath = ModuleWinRegIni.ResolveDD_Param("DWH", "PATH", jobDD, "")
     If dwhDbms = "EXCEL" Then
         If Len(customPath) = 0 Then customPath = NormDir(ModuleWinRegIni.DWH_Excel_DWH) & "TS_RG_DWH.xlsx"
-        Set cur.Wb = Workbooks.Open(customPath, ReadOnly:=True)
+        Set cur.wb = Workbooks.Open(customPath, ReadOnly:=True)
         cur.WsIdx = 0
     ElseIf dwhDbms = "ACCDB" Then
         If Len(customPath) = 0 Then customPath = NormDir(ModuleWinRegIni.DWH_AccDB_DWH) & "TS_RG_DWH.accdb"
         Set cur.Cn = CreateObject("ADODB.Connection")
         cur.Cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & customPath & ";"
-        Set cur.Rs = CreateObject("ADODB.Recordset")
-        cur.Rs.Open "SELECT TDWH, IDWH, Nmm, Kmm FROM DWH WHERE IPNT=" & ipnt & " ORDER BY IDWH ASC", cur.Cn, 0, 1
+        Set cur.rs = CreateObject("ADODB.Recordset")
+        cur.rs.Open "SELECT TDWH, IDWH, Nmm, Kmm FROM DWH WHERE IPNT=" & ipnt & " ORDER BY IDWH ASC", cur.Cn, 0, 1
     End If
 End Sub
 
 Private Sub CloseDwhCursor(ByRef cur As TDwhStreamCursor)
     On Error Resume Next
-    If Not cur.Rs Is Nothing Then If cur.Rs.State = 1 Then cur.Rs.Close: Set cur.Rs = Nothing
+    If Not cur.rs Is Nothing Then If cur.rs.State = 1 Then cur.rs.Close: Set cur.rs = Nothing
     If Not cur.Cn Is Nothing Then If cur.Cn.State = 1 Then cur.Cn.Close: Set cur.Cn = Nothing
-    If Not cur.Wb Is Nothing Then cur.Wb.Close False: Set cur.Wb = Nothing
+    If Not cur.wb Is Nothing Then cur.wb.Close False: Set cur.wb = Nothing
     On Error GoTo 0
 End Sub
 
@@ -206,12 +206,12 @@ Private Function FetchNextRawRow(ByRef cur As TDwhStreamCursor, ByRef tdwh As Lo
 
     If cur.Dbms = "ACCDB" Then
         Do While cur.RowIdx > cur.RowMax
-            If cur.Rs.EOF Then
+            If cur.rs.EOF Then
                 cur.IsEof = True
                 m_Prof.EndOp P_STREAM_READ
                 Exit Function
             End If
-            cur.DataArr = cur.Rs.GetRows(50000)
+            cur.DataArr = cur.rs.GetRows(50000)
             cur.RowIdx = 0
             cur.RowMax = UBound(cur.DataArr, 2)
         Loop
@@ -238,12 +238,12 @@ Private Function FetchNextRawRow(ByRef cur As TDwhStreamCursor, ByRef tdwh As Lo
                 End If
             Loop
             cur.WsIdx = cur.WsIdx + 1
-            If cur.WsIdx > cur.Wb.Worksheets.Count Then
+            If cur.WsIdx > cur.wb.Worksheets.Count Then
                 cur.IsEof = True
                 m_Prof.EndOp P_STREAM_READ
                 Exit Function
             End If
-            Dim ws As Worksheet: Set ws = cur.Wb.Worksheets(cur.WsIdx)
+            Dim ws As Worksheet: Set ws = cur.wb.Worksheets(cur.WsIdx)
             Dim lastR As Long: lastR = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
             If lastR >= 2 Then
                 cur.DataArr = ws.Range(ws.Cells(2, 1), ws.Cells(lastR, 5)).value

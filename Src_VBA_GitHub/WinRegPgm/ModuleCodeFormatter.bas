@@ -155,14 +155,14 @@ End Function
 
 Private Sub SaveAddinWorkbook(ByRef vbProj As Object)
     On Error Resume Next
-    Dim Wb As Workbook
-    For Each Wb In Application.Workbooks
-        If StrComp(Wb.FullName, vbProj.Filename, vbTextCompare) = 0 Then
-            Wb.Save
-            Debug.Print "  [SAVED]     " & Wb.name
+    Dim wb As Workbook
+    For Each wb In Application.Workbooks
+        If StrComp(wb.FullName, vbProj.Filename, vbTextCompare) = 0 Then
+            wb.Save
+            Debug.Print "  [SAVED]     " & wb.name
             Exit For
         End If
-    Next Wb
+    Next wb
     On Error GoTo 0
 End Sub
 

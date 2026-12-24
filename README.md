@@ -38,6 +38,17 @@
 | **3D Diff Algorithm** | **Streaming 2-Way Merge Join (`O(1)` RAM)** with on-the-fly diff filtering | Full-table Sort + Merge Join (`KVALS` -> `CCKVALS`) |
 | **Binary `BLOB` Handling** | **External files (`DWH_Registry_BLOBs\`)** with 64-bit content hashes (`LEN/H`) | Truncated / hex-encoded in cells |
 
+## What's New in v4.1.0 (Integrity Audit, CAS Deduplication & Inline `HEX:`)
+
+* **Inline Binary Payloads (`HEX:`):** Binary values up to `64` bytes (`INLINE_BIN_MAX_BYTES = 64`, up to `132` characters including the `HEX:` prefix) are stored directly inside `DWH.Kmm`, keeping rows compact and avoiding thousands of tiny files.
+* **Content-Addressed BLOB Storage (`DWH_Registry_BLOBs\CAS\`):** Binary values over `64` bytes (`.bin`) and strings over `2 000` UTF-8 bytes (`.txt`) are saved once under `CAS\<SHA256>.bin` / `CAS\<SHA256>.txt` (`BLOB:CAS\<SHA256>.bin|LEN=<bytes>|H=<64hex>`). Across two `HKLM\SYSTEM` snapshots (`12 854` external `BLOB:` references), deduplication reduces disk storage to **`1 871` unique files (`1 904 386` bytes)**, down from `18 928` files per snapshot before inline `HEX:` and CAS.
+* **Extended `PNTS` Metadata (17 Columns) & Two-Level `SHA-256` Audit:** `PNTS` now tracks `MAXLVL`, `SizeS`, `SizeT`, `CRCS` (source seal), `CRCT` (verified target seal), `SRC`, and `TGT` (`SQLaccess\ReCreate_RG_Pnts.SQLaccess` also defines `CREATE UNIQUE INDEX UX_PNTS_IPNT ON PNTS (IPNT)`). Module `DWHIntegrityAudit.bas` (invoked via `J4304VerifyIntegrity`) hashes `TDWH|Nmm|Kmm` rows (`ORDER BY IDWH ASC`) in `50 000`-row batches and verifies `CAS\` file existence, byte length, and `SHA-256` before reports run.
+* **Dedicated Reconciliation Jobs:**
+  * `J4302FullCCToAccDB` — verifies integrity of both snapshots (`writeCrctStr = "0"`) and writes the full `CC` table into `TS_RG_CC.accdb`.
+  * `J4303DiffCCToExcel` — verifies integrity of both snapshots (`writeCrctStr = "0"`) and exports only differences into `TS_RG_CC.xlsx`.
+  * `J4304VerifyIntegrity` — standalone acceptance (`writeCrctStr = "1"`, records initial `CRCT`) and pre-report audit (`writeCrctStr = "0"`, never overwrites `CRCT` on mismatch).
+* **SQL Analytics Pack (`SQLdbvis/`):** Updated to eight scripts (`00_DWH_TDWH_Breakdown.sqldbvis` – `07_DWH_Inline_HEX_vs_BLOB.sqldbvis`, saved as UTF-8 with BOM).
+
 ---
 
 ## Quick Start
@@ -47,7 +58,8 @@
 3. **Test 0 (Initialize Clean Storage):** Run `Test0_Init_Pipeline.bat` (calls `Step0_Init_Storage.bat`) to recreate empty `TS_RG_Pnts.xlsx` and `TS_RG_DWH.accdb` before starting a new snapshot series. All loader steps always append to existing storage.
 4. **Test 1 (Live Engine across one or two PCs):** Run `Test1_On_Full_Pipeline.bat` (or step-by-step: `Step1_On_PC1_Snapshot1.bat` → `Step2_On_PC2_Snapshot2.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
 5. **Test 2 (Low-Level Offline Binary Hive Engine):** Run `Test2_LL_Full_Pipeline.bat` as Administrator (or place offline `SYSTEM_PC1.hiv` / `SYSTEM_PC2.hiv` files into `Hives\` and run `Step1_LL_Hive1_ToDWH.bat` → `Step2_LL_Hive2_ToDWH.bat` → `Step3_Compare_1_vs_2_ToExcel.bat`).
-6. **Encoding Note:** VBA source files (`.bas`/`.cls`) use **ANSI (Windows-1251)**; `.bat` scripts use **UTF-8 without BOM** (`chcp 65001`).
+6. **Test 3 (Full `CC` Table into `AccDB` for SQL Analytics):** After loading `IPNT=1` and `IPNT=2` (via `Test 1` or `Test 2`), run `Test3_FullCC_ToAccDB_Pipeline.bat` (calls `Step3_Compare_1_vs_2_ToAccDB.bat` → `J4302FullCCToAccDB`). It verifies integrity of both snapshots (`CRCS = CRCT` and `CAS\` files) and writes the complete `CC` table into `TS_RG_CC.accdb` for queries `05_CC_Changes_Breakdown.sqldbvis` and `06_CC_Modified_Values.sqldbvis` in DbVisualizer.
+7. **Encoding Note:** VBA source files (`.bas`/`.cls`) use **ANSI (Windows-1251)**; `.bat` scripts use **UTF-8 without BOM** (`chcp 65001`).
 
 
 > *Note: Legacy v3.0 remains available in the repository history under tag [`v3.0.0`](../../releases/tag/v3.0.0).*
@@ -69,9 +81,30 @@ You can query `TS_RG_DWH.accdb` and `TS_RG_CC.accdb` directly with SQL using rea
       ```
       *(Replace `J:` with your drive letter if needed; for reconciliation results, point to `...\DWH_Registry_AccDB_CC\TS_RG_CC.accdb`. For multi-hundred-MB full snapshots, switch **Settings Format** to **Database URL** and append `;memory=false` so UCanAccess keeps data on disk instead of loading the entire file into RAM: `jdbc:ucanaccess://J:/DWH_Registry_AccDB_DWH/TS_RG_DWH.accdb;memory=false`).*
    5. Leave **Database Userid** and **Database Password** empty, then click **Connect**.
-4. **Run `.sqldbvis` queries:** Open any file from `SQLdbvis/` (`01_DWH_Summary_By_IPNT.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), choose `WinReg_AccDB_DWH` in **Database Connection**, and execute it. Keep default comment stripping enabled (*Tool Properties → General → SQL Commander → Strip Comments*).
+   
+4. **Run `.sqldbvis` queries:** Open any file from `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), choose `WinReg_AccDB_DWH` in **Database Connection**, and execute it. Keep default comment stripping enabled (*Tool Properties → General → SQL Commander → Strip Comments*).
+ 
+
 5. **Alternative (Windows ODBC):** You can also install the 64-bit [Microsoft Access Database Engine 2016 Redistributable](https://microsoft.com "Microsoft Access Database Engine 2016 Redistributable official download") and configure a DSN via `odbcad32.exe` using **Microsoft Access Driver (*.mdb, *.accdb)**.
 
+## DWH Table Schema & `TDWH` Codes
+
+All snapshots live in a single vertical table `DWH`, where every registry node is stored as ordered rows within a point `IPNT`:
+
+| Column | Type | Meaning |
+| :--- | :--- | :--- |
+| `IPNT` | `LONG` | Snapshot (checkpoint) identifier |
+| `IDWH` | `LONG` | Sequential row number inside snapshot `IPNT` |
+| `TDWH` | `INTEGER` | Record type code (`1`..`4`, see below) |
+| `Nmm` | `INTEGER` | Vertical depth coordinate in the tree (`1..N`, no 15-level cap) |
+| `Kmm` | `MEMO / TEXT` | Payload text (key segment, value name, type code, scalar value, or `BLOB:...` ref) |
+
+| `TDWH` | Meaning |
+| :---: | :--- |
+| **`1`** | Registry key (subkey segment at depth `Nmm`) |
+| **`2`** | Value name belonging to the preceding key |
+| **`3`** | Registry value data type (`REG_SZ`, `REG_DWORD`, `REG_BINARY`, etc.) |
+| **`4`** | Value data payload or external reference `BLOB:<relPath>\|LEN=<bytes>\|H=<16hex>` |
 
 ## Author
 

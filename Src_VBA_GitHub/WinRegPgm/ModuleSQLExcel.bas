@@ -160,8 +160,8 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
 
-    Dim Wb As Workbook: Set Wb = Workbooks.Add(xlWBATWorksheet)
-    Dim ws As Worksheet: Set ws = Wb.Worksheets(1)
+    Dim wb As Workbook: Set wb = Workbooks.Add(xlWBATWorksheet)
+    Dim ws As Worksheet: Set ws = wb.Worksheets(1)
     ws.name = sheetName
 
     Dim c As Long, hdrCell As Range
@@ -199,8 +199,8 @@ Public Sub SQLExcel(ByVal scriptFileName As String, Optional ByRef activeLogger 
         End If
     Next c
 
-    Wb.SaveAs Filename:=targetBookPath, FileFormat:=xlOpenXMLWorkbook
-    Wb.Close False
+    wb.SaveAs Filename:=targetBookPath, FileFormat:=xlOpenXMLWorkbook
+    wb.Close False
 
     Application.DisplayAlerts = True
     Application.ScreenUpdating = True
