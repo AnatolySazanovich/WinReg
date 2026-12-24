@@ -49,7 +49,14 @@
   * `J4304VerifyIntegrity` — standalone acceptance (`writeCrctStr = "1"`, records initial `CRCT`) and pre-report audit (`writeCrctStr = "0"`, never overwrites `CRCT` on mismatch).
 * **SQL Analytics Pack (`SQLdbvis/`):** Updated to eight scripts (`00_DWH_TDWH_Breakdown.sqldbvis` – `07_DWH_Inline_HEX_vs_BLOB.sqldbvis`, saved as UTF-8 with BOM).
 
+## WinReg DWH v4.1.1
+
+* **Added `SQLdbvis/08_DWH_Top_CAS_Duplicates.sqldbvis`:** Lists the top 20 most duplicated external `CAS` BLOB references inside `IPNT = 1` (`TDWH = 4`, `Kmm LIKE 'BLOB:%'`).
+* **Added `SQLdbvis/09_DWH_Trace_Parent_By_IDWH.sqldbvis`:** Performs a fast lookup of the 25 nearest preceding registry keys (`TDWH = 1`) within a configurable `5 000`-row window before a target `IDWH`, with bilingual usage notes in the query header.
+* **Updated Documentation:** Extended the `SQLdbvis/` query range in `README.md` and `README_RU.md` to `00_DWH_TDWH_Breakdown.sqldbvis` – `09_DWH_Trace_Parent_By_IDWH.sqldbvis`.
+
 ---
+
 
 ## Quick Start
 

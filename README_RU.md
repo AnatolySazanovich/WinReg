@@ -51,6 +51,12 @@
 
 ---
 
+## Что нового в WinReg DWH v4.1.1
+
+* **Добавлен `SQLdbvis/08_DWH_Top_CAS_Duplicates.sqldbvis`:** выводит топ-20 самых частых дубликатов внешних ссылок `CAS` BLOB внутри снимка `IPNT = 1` (`TDWH = 4`, `Kmm LIKE 'BLOB:%'`).
+* **Добавлен `SQLdbvis/09_DWH_Trace_Parent_By_IDWH.sqldbvis`:** выполняет быстрый поиск 25 ближайших предшествующих разделов (`TDWH = 1`) в настраиваемом окне `5 000` строк до заданного `IDWH` с двуязычными подсказками прямо в шапке запроса.
+* **Обновлена документация:** диапазон запросов в папке `SQLdbvis/` в `README.md` и `README_RU.md` расширен до `00_DWH_TDWH_Breakdown.sqldbvis` – `09_DWH_Trace_Parent_By_IDWH.sqldbvis`.
+
 ## Быстрый старт
 
 1. **Требования:** Windows 10/11 (64-bit), Microsoft Excel и Access Database Engine (`ACE.OLEDB.12.0`). В Excel включите **Доверять доступ к объектной модели проектов VBA** (*Файл → Параметры → Центр управления безопасностью → Параметры макросов*).
