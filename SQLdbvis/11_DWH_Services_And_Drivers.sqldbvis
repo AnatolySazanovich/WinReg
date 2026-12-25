@@ -1,0 +1,17 @@
+﻿-- [EN] Single-pass flat query of service parameters in ControlSet001\Services (no self-join).
+-- [RU] Однопроходная выборка параметров служб из ControlSet001\Services (без self-join).
+SELECT
+    IDWH,
+    MAX(IIF(TDWH = 1 AND Nmm = 5, Kmm, NULL)) AS FirstParamService,
+    MAX(IIF(TDWH = 2 AND Nmm = 6, Kmm, NULL)) AS ParamName,
+    MAX(IIF(TDWH = 4 AND Nmm = 8, Kmm, NULL)) AS ParamValue
+FROM DWH
+WHERE IPNT = 1
+  AND IDWH BETWEEN 62491 AND 78193
+  AND Nmm IN (5, 6, 8)
+GROUP BY IDWH
+HAVING MAX(IIF(TDWH = 2 AND Nmm = 6, Kmm, NULL)) IN ('Start', 'Type', 'ImagePath', 'DisplayName')
+ORDER BY IDWH ASC;
+
+
+

@@ -89,7 +89,7 @@ You can query `TS_RG_DWH.accdb` and `TS_RG_CC.accdb` directly with SQL using rea
       *(Replace `J:` with your drive letter if needed; for reconciliation results, point to `...\DWH_Registry_AccDB_CC\TS_RG_CC.accdb`. For multi-hundred-MB full snapshots, switch **Settings Format** to **Database URL** and append `;memory=false` so UCanAccess keeps data on disk instead of loading the entire file into RAM: `jdbc:ucanaccess://J:/DWH_Registry_AccDB_DWH/TS_RG_DWH.accdb;memory=false`).*
    5. Leave **Database Userid** and **Database Password** empty, then click **Connect**.
    
-4. **Run `.sqldbvis` queries:** Open any file from `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis – 10_DWH_Chain_Genealogy_By_IDWH.sqldbvis`), choose `WinReg_AccDB_DWH` in **Database Connection**, and execute it. Keep default comment stripping enabled (*Tool Properties → General → SQL Commander → Strip Comments*).
+4. **Run `.sqldbvis` queries:** Open any file from `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis – 12_CC_Changed_Services.sqldbvis`), choose `WinReg_AccDB_DWH` in **Database Connection**, and execute it. Keep default comment stripping enabled (*Tool Properties → General → SQL Commander → Strip Comments*).
  
 
 5. **Alternative (Windows ODBC):** You can also install the 64-bit [Microsoft Access Database Engine 2016 Redistributable](https://microsoft.com "Microsoft Access Database Engine 2016 Redistributable official download") and configure a DSN via `odbcad32.exe` using **Microsoft Access Driver (*.mdb, *.accdb)**.

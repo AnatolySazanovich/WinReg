@@ -1,0 +1,13 @@
+-- [EN] Single-pass query of changed service and driver parameters in CC (no JOINs or subqueries).
+-- [EN] Run on WinReg_AccDB_CC after Test3_FullCC_ToAccDB_Pipeline.bat.
+-- [RU] Однопроходная выборка изменённых параметров служб и драйверов из таблицы CC (без JOIN и подзапросов).
+-- [RU] Запускайте на соединении WinReg_AccDB_CC после Test3_FullCC_ToAccDB_Pipeline.bat.
+SELECT *
+FROM CC
+WHERE (CCK <> 3 OR CCV <> 0 OR CCN <> 0)
+  AND (
+      NM IN ('Start', 'Type', 'ImagePath', 'DisplayName', 'ErrorControl', 'ObjectName', 'Group', 'DependOnService')
+      OR SVL LIKE '%\drivers\%'
+      OR SVL LIKE '%svchost.exe%'
+  )
+ORDER BY LVL ASC, NM ASC;
