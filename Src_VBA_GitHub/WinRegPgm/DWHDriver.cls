@@ -28,6 +28,8 @@ Private m_BufSize As Long
 Private m_BufIdx As Long
 Private m_BatchNum As Long
 
+Private m_PrevNmm As Long
+
 Private m_Idwh As Long
 Private m_CntKeys As Long
 Private m_CntVals As Long
@@ -92,6 +94,7 @@ Public Sub Connect(ByVal ipnt As Long, ByRef activeLogger As MsgLogger, _
     Set m_JobDD = jobDD
 
     m_Idwh = 0
+    m_PrevNmm = 0
     m_CntKeys = 0
     m_CntVals = 0
     m_CntBlobs = 0
@@ -184,7 +187,11 @@ Public Sub WriteSkip(ByVal lvl As Long, ByVal skipCode As Long, ByVal reasonText
     AppendDwhRow skipCode, lvl, reasonText
 End Sub
 Private Sub AppendDwhRow(ByVal tdwh As Long, ByVal nmm As Long, ByVal kmm As String)
+If m_Idwh = 0 Or nmm <= m_PrevNmm Then
     m_Idwh = m_Idwh + 1
+End If
+m_PrevNmm = nmm
+
     m_BufIdx = m_BufIdx + 1
 
     m_Buf(m_BufIdx, 1) = m_Ipnt

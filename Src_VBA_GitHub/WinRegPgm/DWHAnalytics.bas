@@ -188,7 +188,7 @@ Private Sub OpenDwhCursor(ByRef cur As TDwhStreamCursor, ByVal ipnt As Long, ByV
         Set cur.Cn = CreateObject("ADODB.Connection")
         cur.Cn.Open "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & customPath & ";"
         Set cur.rs = CreateObject("ADODB.Recordset")
-        cur.rs.Open "SELECT TDWH, IDWH, Nmm, Kmm FROM DWH WHERE IPNT=" & ipnt & " ORDER BY IDWH ASC", cur.Cn, 0, 1
+        cur.rs.Open "SELECT TDWH, IDWH, Nmm, Kmm FROM DWH WHERE IPNT=" & ipnt & " ORDER BY IDWH ASC, Nmm ASC", cur.Cn, 0, 1
     End If
 End Sub
 

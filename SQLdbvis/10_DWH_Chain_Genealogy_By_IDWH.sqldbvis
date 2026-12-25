@@ -1,0 +1,18 @@
+﻿-- [EN] Full branch genealogy from root (Nmm=1) to leaf for target chain IDWH (replace 3).
+-- [RU] Полная генеалогия ветки от корня (Nmm=1) до вершины для заданной нити IDWH (замените 3). 
+SELECT
+    t.Nmm,
+    t.TDWH,
+    t.IDWH,
+    t.Kmm
+FROM DWH AS t
+INNER JOIN (
+    SELECT Nmm, MAX(IDWH) AS LastChain
+    FROM DWH
+    WHERE IPNT = 1
+      AND IDWH <= 3
+    GROUP BY Nmm
+) AS g
+    ON t.Nmm = g.Nmm AND t.IDWH = g.LastChain
+WHERE t.IPNT = 1
+ORDER BY t.Nmm ASC;

@@ -84,7 +84,7 @@
       ```
       *(Если папка хранилища находится на другом диске, замените букву `J:` на нужную; для базы сличений аналогично укажите `...\DWH_Registry_AccDB_CC\TS_RG_CC.accdb`. Для крупных баз на сотни мегабайт переключите **Settings Format** на **Database URL** и допишите `;memory=false`, чтобы драйвер не загружал весь `.accdb` в оперативную память: `jdbc:ucanaccess://J:/DWH_Registry_AccDB_DWH/TS_RG_DWH.accdb;memory=false`).*
    5. Поля **Database Userid** и **Database Password** оставьте пустыми и нажмите **Connect**.
-4. **Выполняйте файлы `.sqldbvis`:** Откройте любой запрос из папки `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis` – `06_CC_Modified_Values.sqldbvis`), выберите соединение `WinReg_AccDB_DWH` в списке **Database Connection** и запустите его. Оставьте включённым удаление комментариев (*Tool Properties → General → SQL Commander → Strip Comments*).
+4. **Выполняйте файлы `.sqldbvis`:** Откройте любой запрос из папки `SQLdbvis/` (`00_DWH_TDWH_Breakdown.sqldbvis – 10_DWH_Chain_Genealogy_By_IDWH.sqldbvis`), выберите соединение `WinReg_AccDB_DWH` в списке **Database Connection** и запустите его. Оставьте включённым удаление комментариев (*Tool Properties → General → SQL Commander → Strip Comments*).
 
 5. **Альтернатива (Windows ODBC):** При желании можно установить 64-битный пакет [Microsoft Access Database Engine 2016 Redistributable](https://microsoft.com "Microsoft Access Database Engine 2016 Redistributable official download") и настроить DSN через `odbcad32.exe` с драйвером **Microsoft Access Driver (*.mdb, *.accdb)**.
 
@@ -95,7 +95,7 @@
 | Колонка | Тип | Назначение |
 | :--- | :--- | :--- |
 | `IPNT` | `LONG` | Идентификатор контрольной точки (снимка) |
-| `IDWH` | `LONG` | Порядковый номер строки внутри точки `IPNT` |
+| `IDWH` | `LONG` | Номер монотонной нити спуска внутри `IPNT` (увеличивается при `Nmm <= prevNmm`; тройка `(IPNT, IDWH, Nmm)` уникальна) |
 | `TDWH` | `INTEGER` | Код типа записи (`1`..`4`, см. ниже) |
 | `Nmm` | `INTEGER` | Вертикальная координата глубины в дереве (`1..N`, без лимита 15 уровней) |
 | `Kmm` | `MEMO / TEXT` | Содержимое записи (имя раздела, имя параметра, тип, значение или ссылка `BLOB:...`) |

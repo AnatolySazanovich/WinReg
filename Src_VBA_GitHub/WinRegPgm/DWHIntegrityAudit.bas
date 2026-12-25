@@ -80,8 +80,8 @@ Private Function ScanDwhAndBlobsSha256( _
         & accdbPath & ";"
 
     Dim sql As String
-    sql = "SELECT TDWH, Nmm, Kmm FROM DWH WHERE IPNT = " _
-        & CStr(targetIpnt) & " ORDER BY IDWH ASC"
+sql = "SELECT TDWH, Nmm, Kmm FROM DWH WHERE IPNT = " _
+    & CStr(targetIpnt) & " ORDER BY IDWH ASC, Nmm ASC"
 
     Set rs = CreateObject("ADODB.Recordset")
     rs.Open sql, conn, 0, 1
