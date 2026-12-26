@@ -141,29 +141,47 @@ sql = "SELECT TDWH, Nmm, Kmm FROM DWH WHERE IPNT = " _
 
     ScanDwhAndBlobsSha256 = Sha256Utf8String(chunkHashes)
 End Function
-
 Private Function VerifyCasBlobOnDisk( _
     ByVal fso As Object, _
     ByVal blobBaseDir As String, _
     ByVal kmm As String) As String
 
+    Dim body As String
+    body = Mid$(kmm, 6)
+
     Dim parts() As String
-    parts = Split(kmm, "|")
-    If UBound(parts) < 2 Then
+    parts = Split(body, "|")
+    If UBound(parts) < 1 Then
         VerifyCasBlobOnDisk = "Bad BLOB ref: " & kmm
         Exit Function
     End If
 
-    Dim relPath As String: relPath = Mid$(parts(0), 6)
-    Dim fullPath As String: fullPath = blobBaseDir & relPath
+    Dim relPath As String, lenToken As String, expectedSha As String
+    If Left$(parts(0), 4) = "LEN=" Then
+
+        lenToken = Mid$(parts(0), 5)
+        relPath = parts(1)
+    Else
+
+        relPath = parts(0)
+        If Left$(parts(1), 4) = "LEN=" Then lenToken = Mid$(parts(1), 5)
+        If UBound(parts) >= 2 Then
+            If Left$(parts(2), 2) = "H=" Then
+                expectedSha = UCase$(Trim$(Mid$(parts(2), 3)))
+            End If
+        End If
+    End If
+
+    Dim fullPath As String
+    fullPath = blobBaseDir & relPath
     If Not fso.FileExists(fullPath) Then
         VerifyCasBlobOnDisk = "Missing CAS file: " & relPath
         Exit Function
     End If
 
-    If Left$(parts(1), 4) = "LEN=" Then
+    If Len(lenToken) > 0 Then
         Dim expectedLen As Double, actualLen As Double
-        expectedLen = CDbl(Mid$(parts(1), 5))
+        expectedLen = CDbl(val(lenToken))
         actualLen = CDbl(fso.GetFile(fullPath).Size)
         If actualLen <> expectedLen Then
             VerifyCasBlobOnDisk = "Size mismatch on " & relPath _
@@ -173,14 +191,17 @@ Private Function VerifyCasBlobOnDisk( _
         End If
     End If
 
-    If Left$(parts(2), 2) = "H=" Then
-        Dim expectedSha As String, actualSha As String
-        expectedSha = UCase$(Trim$(Mid$(parts(2), 3)))
-        If Len(expectedSha) = 64 Then
-            actualSha = UCase$(Sha256File(fullPath))
-            If actualSha <> expectedSha Then
-                VerifyCasBlobOnDisk = "SHA-256 mismatch on " & relPath
-            End If
+    If Len(expectedSha) = 0 Then
+        Dim baseName As String
+        baseName = fso.GetBaseName(fullPath)
+        If Len(baseName) = 64 Then expectedSha = UCase$(baseName)
+    End If
+
+    If Len(expectedSha) = 64 Then
+        Dim actualSha As String
+        actualSha = UCase$(Sha256File(fullPath))
+        If actualSha <> expectedSha Then
+            VerifyCasBlobOnDisk = "SHA-256 mismatch on " & relPath
         End If
     End If
 End Function

@@ -560,13 +560,26 @@ Private Function SaveBinaryBlob( _
 
         If Not m_Prof Is Nothing Then m_Prof.EndOp P_SAVE_BLOB
     End If
+    SaveBinaryBlob = FormatBlobRef(CDbl(byteLen), relPath)
 
-    SaveBinaryBlob = "BLOB:" & relPath _
-        & "|LEN=" & CStr(byteLen) & "|H=" & shaHex
     Exit Function
 
 EmptyBin:
     SaveBinaryBlob = "HEX:"
+End Function
+
+Private Function FormatBlobRef( _
+    ByVal byteLen As Double, _
+    ByVal relPath As String) As String
+
+    Dim lenStr As String
+    If byteLen < 10000000000# Then
+        lenStr = Right$("0000000000" & Format$(byteLen, "0"), 10)
+    Else
+        lenStr = Format$(byteLen, "0")
+    End If
+
+    FormatBlobRef = "BLOB:LEN=" & lenStr & "|" & relPath
 End Function
 
 Private Sub EnsureCasFolder()
@@ -638,9 +651,8 @@ Private Function SaveTextBlob( _
 
         If Not m_Prof Is Nothing Then m_Prof.EndOp P_SAVE_BLOB
     End If
+        SaveTextBlob = FormatBlobRef(CDbl(byteLen), relPath)
 
-    SaveTextBlob = "BLOB:" & relPath _
-        & "|LEN=" & CStr(byteLen) & "|H=" & shaHex
     Exit Function
 
 EmptyTxt:
@@ -736,12 +748,11 @@ Public Function FinalizeSourceCrc() As String
     FlushCrcChunk
     FinalizeSourceCrc = Sha256Utf8String(m_CrcChunkHashes)
 End Function
-
 Private Function ExtractBlobLen(ByVal kmm As String) As Double
     Dim p1 As Long, p2 As Long
-    p1 = InStr(1, kmm, "|LEN=", vbTextCompare)
+    p1 = InStr(1, kmm, "LEN=", vbTextCompare)
     If p1 = 0 Then Exit Function
-    p1 = p1 + 5
+    p1 = p1 + 4
     p2 = InStr(p1, kmm, "|")
     If p2 = 0 Then p2 = Len(kmm) + 1
     ExtractBlobLen = val(Mid$(kmm, p1, p2 - p1))
