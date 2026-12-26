@@ -349,9 +349,10 @@ Private Function ExtractVkBytes(ByVal isInline As Boolean, ByVal actualSize As L
     Next i
     ExtractVkBytes = True
 End Function
-
 Private Function AssembleBigDataSegments(ByVal segListOff As Long, ByVal segCount As Long, _
                                          ByVal totalBytes As Long, ByRef outBytes() As Byte) As Boolean
+    Const DB_MAX_SEG_BYTES As Long = 16344
+
     If segListOff < 0 Or segCount <= 0 Then Exit Function
     Dim listPos As Long: listPos = HBIN_START_OFFSET + segListOff
     If listPos + 4 + segCount * 4 > m_HiveLen Then Exit Function
@@ -368,6 +369,7 @@ Private Function AssembleBigDataSegments(ByVal segListOff As Long, ByVal segCoun
         If segPos + 4 > m_HiveLen Then Exit Function
 
         segCap = Abs(ReadInt32(segPos)) - 4
+        If segCap > DB_MAX_SEG_BYTES Then segCap = DB_MAX_SEG_BYTES
         If segCap <= 0 Or segPos + 4 + segCap > m_HiveLen Then Exit Function
 
         toCopy = totalBytes - written
@@ -381,6 +383,7 @@ Private Function AssembleBigDataSegments(ByVal segListOff As Long, ByVal segCoun
 
     AssembleBigDataSegments = (written > 0)
 End Function
+
 Private Sub ParseSubKeysList(ByVal listOffset As Long, ByVal keyLvl As Long)
     If listOffset < 0 Then Exit Sub
     Dim filePos As Long: filePos = HBIN_START_OFFSET + listOffset
