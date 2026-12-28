@@ -63,55 +63,62 @@ Public Sub LLtoDWH( _
 
     On Error GoTo ErrHandler
 
-    hiveFilePath = Trim$(hiveFilePath)
-    m_Log.WriteLog "[" & LMsg("START LLtoDWH", "СТАРТ LLtoDWH") & "] " & _
-        LMsg("Offline binary hive scan IPNT=" & ipnt & " | File: ", "Оффлайн-сканирование бинарного куста IPNT=" & ipnt & " | Файл: ") & hiveFilePath
+    Dim rawFiles() As String: rawFiles = Split(Trim$(hiveFilePath), ";")
+    Dim rawMounts() As String
+    Dim hasMounts As Boolean: hasMounts = (Len(Trim$(mountRootPath)) > 0)
+    If hasMounts Then rawMounts = Split(Trim$(mountRootPath), ";")
 
-    m_Prof.StartOp P_LOAD_FILE
-    LoadHiveFileToMemory hiveFilePath
-    m_Prof.EndOp P_LOAD_FILE
+    Dim files() As String, mounts() As String
+    Dim fileCount As Long: fileCount = 0
+    Dim i As Long, oneFile As String, oneMount As String
 
-    If m_HiveLen < HBIN_START_OFFSET + 32 Then
+    For i = LBound(rawFiles) To UBound(rawFiles)
+        oneFile = Trim$(rawFiles(i))
+        If Len(oneFile) > 0 Then
+            oneMount = ""
+            If hasMounts Then
+                If i <= UBound(rawMounts) Then
+                    oneMount = Trim$(rawMounts(i))
+                ElseIf UBound(rawMounts) = 0 Then
+                    oneMount = Trim$(rawMounts(0))
+                End If
+            End If
+            ReDim Preserve files(0 To fileCount)
+            ReDim Preserve mounts(0 To fileCount)
+            files(fileCount) = oneFile
+            mounts(fileCount) = oneMount
+            fileCount = fileCount + 1
+        End If
+    Next i
+
+    If fileCount = 0 Then
         Err.Raise vbObjectError + 781, "LLCore.LLtoDWH", _
-            "[WRG-LL-001] " & LMsg("Hive file is too small or truncated: ", "Файл куста слишком мал или обрезан: ") & m_HiveLen & " bytes"
+            "[WRG-LL-001] " & LMsg("Empty hive file list.", "Пустой список файлов кустов.")
     End If
 
-    If ReadInt32(0&) <> REGF_SIGNATURE Then
-        Err.Raise vbObjectError + 782, "LLCore.LLtoDWH", _
-            "[WRG-LL-002] " & LMsg("Invalid 'regf' signature in file: ", "Неверная сигнатура 'regf' в файле: ") & hiveFilePath
-    End If
-
-    Dim rootCellOffset As Long
-    rootCellOffset = ReadInt32(&H24&)
+    Dim joinedFiles As String: joinedFiles = Join(files, ";")
+    m_Log.WriteLog "[" & LMsg("START LLtoDWH", "СТАРТ LLtoDWH") & "] " & _
+        LMsg("Offline binary hive scan IPNT=" & ipnt & " | Files (" & fileCount & "): ", _
+             "Оффлайн-сканирование бинарных кустов IPNT=" & ipnt & " | Файлов (" & fileCount & "): ") & joinedFiles
 
     Dim effectiveTitle As String
     If Len(Trim$(customTitle)) > 0 Then
         effectiveTitle = customTitle
     Else
-        effectiveTitle = "LL Offline Hive: " & hiveFilePath
+        effectiveTitle = "LL Offline Hive: " & joinedFiles
     End If
 
     m_Drv.Connect ipnt, m_Log, jobDD, effectiveTitle
 
-    Dim startLvl As Long: startLvl = 0
-    If Len(Trim$(mountRootPath)) > 0 Then
-        Dim segs() As String: segs = Split(Trim$(mountRootPath), "\")
-        Dim sIdx As Long
-        For sIdx = LBound(segs) To UBound(segs)
-            If Len(Trim$(segs(sIdx))) > 0 Then
-                startLvl = startLvl + 1
-                m_Drv.WriteKey startLvl, Trim$(segs(sIdx))
-            End If
-        Next sIdx
-    End If
-
-    ParseNkCell rootCellOffset, startLvl, True
+    For i = 0 To fileCount - 1
+        ParseSingleHiveIntoCurrentDriver files(i), mounts(i)
+    Next i
 
     m_Drv.Disconnect 0
 
     Dim elSec As Double: elSec = ModuleWinRegPgm.CalcElapsedSeconds(tStart)
     m_Log.WriteLog "[" & LMsg("FINISH LLtoDWH", "ФИНИШ LLtoDWH") & "] " & _
-        LMsg("Offline hive extraction completed in ", "Оффлайн-извлечение куста завершено за ") & _
+        LMsg("Offline hive extraction completed in ", "Оффлайн-извлечение кустов завершено за ") & _
         ModuleWinRegPgm.FormatElapsedTime(elSec)
 
     m_Prof.WriteReport m_Log, LMsg("LL ENGINE PERFORMANCE PROFILE (QPC)", "ПРОФИЛЬ ПРОИЗВОДИТЕЛЬНОСТИ LL-ДВИЖКА (QPC)"), ModuleWinRegIni.DWH_LANG
@@ -135,6 +142,45 @@ ErrHandler:
     Set m_Drv = Nothing
     Set m_Log = Nothing
     Err.Raise vbObjectError + 780, "LLCore.LLtoDWH", errDesc
+End Sub
+
+Private Sub ParseSingleHiveIntoCurrentDriver( _
+    ByVal hiveFile As String, _
+    ByVal mountRoot As String)
+
+    Erase m_Hive
+    m_HiveLen = 0
+
+    m_Prof.StartOp P_LOAD_FILE
+    LoadHiveFileToMemory hiveFile
+    m_Prof.EndOp P_LOAD_FILE
+
+    If m_HiveLen < HBIN_START_OFFSET + 32 Then
+        Err.Raise vbObjectError + 781, "LLCore.LLtoDWH", _
+            "[WRG-LL-001] " & LMsg("Hive file is too small or truncated: ", "Файл куста слишком мал или обрезан: ") & m_HiveLen & " bytes"
+    End If
+
+    If ReadInt32(0&) <> REGF_SIGNATURE Then
+        Err.Raise vbObjectError + 782, "LLCore.LLtoDWH", _
+            "[WRG-LL-002] " & LMsg("Invalid 'regf' signature in file: ", "Неверная сигнатура 'regf' в файле: ") & hiveFile
+    End If
+
+    Dim rootCellOffset As Long
+    rootCellOffset = ReadInt32(&H24&)
+
+    Dim startLvl As Long: startLvl = 0
+    If Len(Trim$(mountRoot)) > 0 Then
+        Dim segs() As String: segs = Split(Trim$(mountRoot), "\")
+        Dim sIdx As Long
+        For sIdx = LBound(segs) To UBound(segs)
+            If Len(Trim$(segs(sIdx))) > 0 Then
+                startLvl = startLvl + 1
+                m_Drv.WriteKey startLvl, Trim$(segs(sIdx))
+            End If
+        Next sIdx
+    End If
+
+    ParseNkCell rootCellOffset, startLvl, True
 End Sub
 
 Private Sub LoadHiveFileToMemory(ByVal filePath As String)

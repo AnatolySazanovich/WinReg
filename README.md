@@ -57,6 +57,12 @@
 * **Updated Documentation:** Extended the `SQLdbvis/` query range in `README.md` and `README_RU.md` to `00_DWH_TDWH_Breakdown.sqldbvis` – `09_DWH_Trace_Parent_By_IDWH.sqldbvis`.
 
 ---
+## What's New in v4.2.0 (Chained Multi-Hive LL Engine & Symmetric ON vs LL Cross-Check)
+
+* **Semicolon-Separated Multi-Hive Lists (`LLCore.LLtoDWH` & `WinRegDWHCore.RegToDWH`):** Both engines accept matching `;`-delimited lists (for example, `HKLM\SYSTEM;HKLM\SAM;HKU\.DEFAULT` paired with `Hives\SYSTEM.hiv;Hives\SAM.hiv;Hives\DEFAULT.hiv`) into a single `IPNT` snapshot with shared `IDWH` chains, `CAS\` deduplication, and `SHA-256` sealing (`J4300OnToAccDB` and `J4301LLOfflineHive` updated to match).
+* **Per-Key Enumeration Deduplication (`WinRegDWHCore.ScanDwhNode`):** Added `seenKeys` (`Scripting.Dictionary`, `vbTextCompare`) to skip duplicate subkey names returned by `RegEnumKeyExW` on live kernel symlinks (such as `HKLM\SYSTEM\CurrentControlSet`).
+* **Symmetric Cross-Engine Pipeline (`Test4_On_vs_LL_SameHives.bat`):** Saves fresh hives via `reg save`, loads `IPNT = 1` via `ON` and `IPNT = 2` via `LL` from the same list, and builds full `CC` in `TS_RG_CC.accdb`. Across `172 914` matched parameters (`CCK = 3`), zero parser decoding discrepancies were observed; the only `13` value differences (`CCV = 1`) reflect live `bam`, `W32Time`, `IdentityCRL` DPAPI timestamps, and Office Click-to-Run VFS path virtualization inside `EXCEL.EXE`.
+
 
 
 ## Quick Start

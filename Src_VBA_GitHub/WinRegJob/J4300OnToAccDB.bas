@@ -5,7 +5,8 @@ Option Explicit
 
 Public Sub J4300OnToAccDB( _
     Optional ByVal ipntStr As String = "1", _
-    Optional ByVal titleStr As String = "Live Registry Snapshot")
+    Optional ByVal titleStr As String = "Live Registry Snapshot", _
+    Optional ByVal branchListStr As String = "")
 
     On Error Resume Next: Reset: On Error GoTo 0
     On Error GoTo Err_Job
@@ -14,9 +15,10 @@ Public Sub J4300OnToAccDB( _
     dd("PNTS") = "EXCEL"
     dd("DWH") = "ACCDB"
 
-    Call WinRegPgm.WinRegDWHCore.RegToDWH(CLng(Val(ipntStr)), , dd, titleStr)
+    Call WinRegPgm.WinRegDWHCore.RegToDWH(CLng(Val(ipntStr)), branchListStr, dd, titleStr)
     Call J4304VerifyIntegrity.J4304VerifyIntegrity(ipntStr, "1")
-        Exit Sub
+    Exit Sub
+
 Err_Job:
     Debug.Print "[JOB CRIT] J4300OnToAccDB failed: " & Err.Number & " - " & Err.Description
     Reset

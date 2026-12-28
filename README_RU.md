@@ -68,6 +68,12 @@
 6. **Тест 3 (Полная таблица `CC` в `AccDB` для SQL-аналитики):** После загрузки точек `IPNT=1` и `IPNT=2` (через `Тест 1` или `Тест 2`) запустите `Test3_FullCC_ToAccDB_Pipeline.bat` (вызывает `Step3_Compare_1_vs_2_ToAccDB.bat` → `J4302FullCCToAccDB`). Скрипт проверяет целостность обеих точек (`CRCS = CRCT` и файлы в `CAS\`) и сохраняет таблицу `CC` в полном объёме в `TS_RG_CC.accdb` для запросов `05_CC_Changes_Breakdown.sqldbvis` и `06_CC_Modified_Values.sqldbvis` в DbVisualizer.
 7. **Примечание по кодировкам:** исходники VBA (`.bas`/`.cls`) с кириллицей сохраняются в **ANSI (Windows-1251)**, а `.bat`-скрипты — в **UTF-8 без BOM** (`chcp 65001`).
 
+## Что нового в v4.2.0 (Сцепленный список кустов в LL-движке и симметричная кросс-проверка ON vs LL)
+
+* **Списки кустов через `;` (`LLCore.LLtoDWH` и `WinRegDWHCore.RegToDWH`):** оба движка принимают согласованные списки через `;` (например, `HKLM\SYSTEM;HKLM\SAM;HKU\.DEFAULT` и `Hives\SYSTEM.hiv;Hives\SAM.hiv;Hives\DEFAULT.hiv`) в одну точку `IPNT` с общими нитями `IDWH`, дедупликацией `CAS\` и контролем `SHA-256` (обновлены также `J4300OnToAccDB` и `J4301LLOfflineHive`).
+* **Дедупликация имён подразделов при обходе (`WinRegDWHCore.ScanDwhNode`):** добавлен словарь `seenKeys` (`Scripting.Dictionary`, `vbTextCompare`), отсекающий повторные имена подключей из `RegEnumKeyExW` на виртуальных ссылках ядра (в частности, `HKLM\SYSTEM\CurrentControlSet`).
+* **Симметричный конвейер кросс-проверки (`Test4_On_vs_LL_SameHives.bat`):** сохраняет свежие кусты через `reg save`, загружает `IPNT = 1` (`ON`) и `IPNT = 2` (`LL`) по общему списку и строит полную таблицу `CC` в `TS_RG_CC.accdb`. На `172 914` сопоставленных параметрах (`CCK = 3`) расхождений декодирования не выявлено; все `13` отличий (`CCV = 1`) вызваны штатными изменениями `bam`, `W32Time`, `IdentityCRL` и виртуализацией путей Office Click-to-Run (VFS) внутри `EXCEL.EXE`.
+
 
 ## Аналитика на основе SQL (UCanAccess + DbVisualizer)
 

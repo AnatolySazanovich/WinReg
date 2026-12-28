@@ -90,7 +90,8 @@ m_Prof.RegisterMetric P_WRITE_DWH, "DWHDriver Write (Keys/Vals/BLOB)"
             On Error GoTo ErrHandler
         ElseIf VarType(branchList) = vbString Then
             If Len(Trim$(CStr(branchList))) > 0 Then
-                branchList = Array(CStr(branchList))
+                branchList = Split(Trim$(CStr(branchList)), ";")
+
                 hasBranches = True
             End If
         End If
@@ -248,8 +249,12 @@ m_Prof.StartOp P_ENUM_VAL
     Loop
 m_Prof.EndOp P_ENUM_VAL
 
+    Dim seenKeys As Object: Set seenKeys = CreateObject("Scripting.Dictionary")
+    seenKeys.CompareMode = vbTextCompare
     Dim subKeys() As String, subCnt As Long: subCnt = 0
+
     Dim kIdx As Long: kIdx = 0
+    Dim rawKeyName As String
 
 m_Prof.StartOp P_ENUM_KEY
     Do
@@ -257,9 +262,13 @@ m_Prof.StartOp P_ENUM_KEY
         rc = RegEnumKeyExW(hKey, kIdx, StrPtr(m_NameBuf), nameLen, 0&, 0&, 0&, 0&)
         If rc = ERROR_NO_MORE_ITEMS Then Exit Do
         If rc = ERROR_SUCCESS Then
-            ReDim Preserve subKeys(0 To subCnt)
-            subKeys(subCnt) = Left$(m_NameBuf, nameLen)
-            subCnt = subCnt + 1
+            rawKeyName = Left$(m_NameBuf, nameLen)
+            If Not seenKeys.Exists(rawKeyName) Then
+                seenKeys.Add rawKeyName, True
+                ReDim Preserve subKeys(0 To subCnt)
+                subKeys(subCnt) = rawKeyName
+                subCnt = subCnt + 1
+            End If
         End If
         kIdx = kIdx + 1
     Loop

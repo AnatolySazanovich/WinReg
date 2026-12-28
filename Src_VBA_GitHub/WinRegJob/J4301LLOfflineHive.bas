@@ -16,11 +16,15 @@ Public Sub J4301LLOfflineHive( _
     dd("PNTS") = "EXCEL"
     dd("DWH") = UCase$(Trim$(targetDbms))
 
-    Call WinRegPgm.LLCore.LLtoDWH(CLng(Val(ipntStr)), hivePath, mountRoot, dd, "LL Offline: " & hivePath)
+    Call WinRegPgm.LLCore.LLtoDWH( _
+        CLng(Val(ipntStr)), hivePath, mountRoot, dd, "LL Offline Hive: " & hivePath)
     Call J4304VerifyIntegrity.J4304VerifyIntegrity(ipntStr, "1")
     Exit Sub
+
 Err_Job:
-    Debug.Print "[JOB CRIT] J4301LLOfflineHive failed: " & Err.Number & " - " & Err.Description
+    Debug.Print "[JOB CRIT] J4301LLOfflineHive failed: " _
+        & Err.Number & " - " & Err.Description
     Reset
+    Err.Raise vbObjectError + 802, "J4301LLOfflineHive", Err.Description
 End Sub
 
